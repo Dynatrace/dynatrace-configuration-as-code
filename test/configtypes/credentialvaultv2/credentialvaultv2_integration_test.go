@@ -28,6 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
 	manifestloader "github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/manifest/loader"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/test/internal/monaco"
@@ -52,7 +53,7 @@ func TestCredentialVaultV2(t *testing.T) {
 				assert.NoError(t, err)
 
 				credentialVaultClient := createCredentialVaultClient(t, fs, manifestPath, environment)
-				result, err := credentialVaultClient.List(t.Context())
+				result, err := credentialVaultClient.List(t.Context(), credentialvault.ListOptions{})
 				require.NoError(t, err)
 
 				// credentials are identified by name, as the API does not support external IDs
@@ -76,7 +77,7 @@ func TestCredentialVaultV2(t *testing.T) {
 				assert.NoError(t, err)
 
 				credentialVaultClient := createCredentialVaultClient(t, fs, manifestPath, environment)
-				result, err := credentialVaultClient.List(t.Context())
+				result, err := credentialVaultClient.List(t.Context(), credentialvault.ListOptions{})
 				require.NoError(t, err)
 
 				assertCredentialCount(t, 1, result, "Sample Credentials_"+testContext.Suffix)
@@ -99,7 +100,7 @@ func TestCredentialVaultV2(t *testing.T) {
 				assert.NoError(t, err)
 
 				credentialVaultClient := createCredentialVaultClient(t, fs, manifestPath, environment)
-				result, err := credentialVaultClient.List(t.Context())
+				result, err := credentialVaultClient.List(t.Context(), credentialvault.ListOptions{})
 				require.NoError(t, err)
 
 				assertCredentialCount(t, 1, result, "My Credential_"+testContext.Suffix)
@@ -120,7 +121,7 @@ func TestCredentialVaultV2(t *testing.T) {
 				assert.NoError(t, err)
 
 				credentialVaultClient := createCredentialVaultClient(t, fs, manifestPath, environment)
-				result, err := credentialVaultClient.List(t.Context())
+				result, err := credentialVaultClient.List(t.Context(), credentialvault.ListOptions{})
 				require.NoError(t, err)
 
 				assertCredentialCount(t, 1, result, "Referenced Credential_"+testContext.Suffix)

@@ -22,11 +22,12 @@ import (
 	"fmt"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 )
 
 type lister interface {
-	List(ctx context.Context) (api.PagedListResponse, error)
+	List(ctx context.Context, options credentialvault.ListOptions) (api.PagedListResponse, error)
 }
 
 type entry struct {
@@ -38,7 +39,7 @@ type entry struct {
 // If there is more than one match an error is returned.
 // If there is no match, empty string and nil is returned.
 func findEntryByName(ctx context.Context, client lister, name string) (string, error) {
-	items, err := client.List(ctx)
+	items, err := client.List(ctx, credentialvault.ListOptions{})
 	if err != nil {
 		return "", err
 	}

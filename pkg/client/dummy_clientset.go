@@ -23,6 +23,7 @@ import (
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/automation"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/documents"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client/dtclient"
 )
@@ -176,5 +177,38 @@ func (c *dummyBasicPaginatedClient) Delete(_ context.Context, _ string) (api.Res
 	return api.Response{}, nil
 }
 
-type DummyServiceLevelObjectClient = dummyBasicPaginatedClient
-type DummyCredentialVaultClient = dummyBasicPaginatedClient
+type DummyServiceLevelObjectClient struct{}
+
+func (c *DummyServiceLevelObjectClient) List(_ context.Context) (api.PagedListResponse, error) {
+	return api.PagedListResponse{}, nil
+}
+
+func (c *DummyServiceLevelObjectClient) Update(_ context.Context, _ string, _ []byte) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummyServiceLevelObjectClient) Create(_ context.Context, _ []byte) (api.Response, error) {
+	return api.Response{Data: []byte(`{}`)}, nil
+}
+
+func (c *DummyServiceLevelObjectClient) Delete(_ context.Context, _ string) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+type DummyCredentialVaultClient struct{}
+
+func (c *DummyCredentialVaultClient) List(_ context.Context, _ credentialvault.ListOptions) (api.PagedListResponse, error) {
+	return api.PagedListResponse{}, nil
+}
+
+func (c *DummyCredentialVaultClient) Update(_ context.Context, _ string, _ []byte) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummyCredentialVaultClient) Create(_ context.Context, _ []byte) (api.Response, error) {
+	return api.Response{Data: []byte(`{}`)}, nil
+}
+
+func (c *DummyCredentialVaultClient) Delete(_ context.Context, _ string) (api.Response, error) {
+	return api.Response{}, nil
+}

@@ -32,6 +32,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/automation"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/buckets"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/documents"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/cmd/monaco/supportarchive"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/environment"
@@ -182,15 +183,19 @@ type SegmentClient interface {
 	Get(ctx context.Context, id string) (libAPI.Response, error)
 }
 
-type basicPaginatedClient interface {
+type ServiceLevelObjectiveClient interface {
 	List(ctx context.Context) (libAPI.PagedListResponse, error)
 	Update(ctx context.Context, id string, body []byte) (libAPI.Response, error)
 	Create(ctx context.Context, body []byte) (libAPI.Response, error)
 	Delete(ctx context.Context, id string) (libAPI.Response, error)
 }
 
-type ServiceLevelObjectiveClient = basicPaginatedClient
-type CredentialVaultClient = basicPaginatedClient
+type CredentialVaultClient interface {
+	List(ctx context.Context, options credentialvault.ListOptions) (libAPI.PagedListResponse, error)
+	Update(ctx context.Context, id string, body []byte) (libAPI.Response, error)
+	Create(ctx context.Context, body []byte) (libAPI.Response, error)
+	Delete(ctx context.Context, id string) (libAPI.Response, error)
+}
 
 var DefaultMonacoUserAgent = "Dynatrace Monitoring as Code/" + version.MonitoringAsCode + " " + (runtime.GOOS + " " + runtime.GOARCH)
 
