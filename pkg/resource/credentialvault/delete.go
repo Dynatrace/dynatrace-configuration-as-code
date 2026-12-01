@@ -23,13 +23,14 @@ import (
 	"log/slog"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/log"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/delete/pointer"
 )
 
 type DeleteSource interface {
-	List(ctx context.Context) (api.PagedListResponse, error)
+	List(ctx context.Context, options credentialvault.ListOptions) (api.PagedListResponse, error)
 	Delete(ctx context.Context, id string) (api.Response, error)
 }
 
@@ -97,7 +98,7 @@ func (d Deleter) deleteSingle(ctx context.Context, dp pointer.DeletePointer) err
 func (d Deleter) DeleteAll(ctx context.Context) error {
 	slog.InfoContext(ctx, "Deleting all credential vault entries", log.TypeAttr(config.CredentialVaultID))
 
-	items, err := d.source.List(ctx)
+	items, err := d.source.List(ctx, credentialvault.ListOptions{})
 	if err != nil {
 		return err
 	}

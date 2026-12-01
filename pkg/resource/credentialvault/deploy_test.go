@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	corecredentialvault "github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/coordinate"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/entities"
@@ -49,7 +50,7 @@ const payload = `{"name":"my-name"}`
 var createResponse = []byte(`{"id": "my-id"}`)
 var listItemResponse = []byte(`{"id": "my-id", "name": "my-name"}`)
 
-func (tc *testClient) List(_ context.Context) (api.PagedListResponse, error) {
+func (tc *testClient) List(_ context.Context, _ corecredentialvault.ListOptions) (api.PagedListResponse, error) {
 	return tc.listStub()
 }
 

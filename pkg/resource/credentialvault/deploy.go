@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/entities"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/parameter"
@@ -31,7 +32,7 @@ import (
 )
 
 type DeploySource interface {
-	List(ctx context.Context) (api.PagedListResponse, error)
+	List(ctx context.Context, options credentialvault.ListOptions) (api.PagedListResponse, error)
 	Update(ctx context.Context, id string, data []byte) (api.Response, error)
 	Create(ctx context.Context, data []byte) (api.Response, error)
 }

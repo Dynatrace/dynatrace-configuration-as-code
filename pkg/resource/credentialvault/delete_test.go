@@ -28,6 +28,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	libAPI "github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	corecredentialvault "github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/delete/pointer"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/credentialvault"
@@ -39,7 +40,7 @@ type deleteStubClient struct {
 	list         func() (libAPI.PagedListResponse, error)
 }
 
-func (s *deleteStubClient) List(context.Context) (libAPI.PagedListResponse, error) {
+func (s *deleteStubClient) List(context.Context, corecredentialvault.ListOptions) (libAPI.PagedListResponse, error) {
 	return s.list()
 }
 
