@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/automation"
@@ -44,11 +45,12 @@ type Purger interface {
 //   - ctx (context.Context): The context in which the function operates.
 //   - clients (ClientSet): A set of API clients used to collect and delete configurations from an environment.
 func All(ctx context.Context, clients client.ClientSet, apis api.APIs) error {
-	candidates := []struct {
+	type candidate struct {
 		name      string
 		available bool
 		newPurger func() Purger
-	}{
+	}
+	candidates := []candidate{
 		{"classic", clients.ConfigClient != nil, func() Purger { return classic.NewPurger(clients.ConfigClient, apis) }},
 		{"settings", clients.SettingsClient != nil, func() Purger { return settings.NewDeleter(clients.SettingsClient) }},
 		{"automation", clients.AutClient != nil, func() Purger { return automation.NewDeleter(clients.AutClient) }},
@@ -56,7 +58,9 @@ func All(ctx context.Context, clients client.ClientSet, apis api.APIs) error {
 		{"document", clients.DocumentClient != nil, func() Purger { return document.NewDeleter(clients.DocumentClient) }},
 		{"segment", clients.SegmentClient != nil, func() Purger { return segment.NewDeleter(clients.SegmentClient) }},
 		{"SLO-v2", clients.ServiceLevelObjectiveClient != nil, func() Purger { return slo.NewDeleter(clients.ServiceLevelObjectiveClient) }},
-		{"credential-vault-v2", clients.CredentialVaultClient != nil, func() Purger { return credentialvault.NewDeleter(clients.CredentialVaultClient) }},
+	}
+	if featureflags.CredentialVaultV2.Enabled() {
+		candidates = append(candidates, candidate{"credential-vault-v2", clients.CredentialVaultClient != nil, func() Purger { return credentialvault.NewDeleter(clients.CredentialVaultClient) }})
 	}
 
 	purgers := make([]Purger, 0, len(candidates))

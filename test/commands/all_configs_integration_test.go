@@ -34,6 +34,7 @@ import (
 func TestIntegrationAllConfigsClassic(t *testing.T) {
 	configFolder := "testdata/integration-all-configs/"
 	manifest := configFolder + "manifest.yaml"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 	targetEnvironment := "classic_env"
 
 	runner.Run(t, configFolder,
@@ -54,6 +55,7 @@ func TestIntegrationAllConfigsClassic(t *testing.T) {
 func TestIntegrationAllConfigsPlatformWithOAuth(t *testing.T) {
 	configFolder := "testdata/integration-all-configs/"
 	manifest := configFolder + "manifest.yaml"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 	targetEnvironment := "platform_oauth_env"
 
 	runner.Run(t, configFolder,
@@ -74,6 +76,7 @@ func TestIntegrationAllConfigsPlatformWithOAuth(t *testing.T) {
 func TestIntegrationAllConfigsPlatformWithToken(t *testing.T) {
 	configFolder := "testdata/integration-all-configs/"
 	manifest := configFolder + "manifest.yaml"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	t.Setenv(featureflags.PlatformToken.EnvName(), "true")
 
@@ -105,6 +108,7 @@ func runDeployCommand(t *testing.T, fs afero.Fs, manifest, specificEnvironment s
 // Tests a dry run (validation)
 func TestIntegrationValidationAllConfigs(t *testing.T) {
 	t.Setenv("UNIQUE_TEST_SUFFIX", "can-be-nonunique-for-validation")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	t.Setenv(featureflags.PlatformToken.EnvName(), "true")
 	fs := afero.NewCopyOnWriteFs(afero.NewOsFs(), afero.NewMemMapFs())

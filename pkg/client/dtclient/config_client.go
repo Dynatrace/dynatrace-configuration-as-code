@@ -455,7 +455,7 @@ func (d *ConfigClient) callWithRetryOnKnowTimingIssue(ctx context.Context, restC
 // withCredentialVaultDeprecationHint wraps a non-DELETE 404 of "api: credential-vault" with a hint to migrate to the new config type.
 func withCredentialVaultDeprecationHint(theApi api.API, err error) error {
 	apiError := coreapi.APIError{}
-	if theApi.ID != api.CredentialVault || !errors.As(err, &apiError) || apiError.StatusCode != http.StatusNotFound || apiError.Request.Method == http.MethodDelete {
+	if !featureflags.CredentialVaultV2.Enabled() || theApi.ID != api.CredentialVault || !errors.As(err, &apiError) || apiError.StatusCode != http.StatusNotFound || apiError.Request.Method == http.MethodDelete {
 		return err
 	}
 	return fmt.Errorf(`the "api: %s" config is deprecated. Consider migrating to "type: %s". %w`, api.CredentialVault, config.CredentialVaultID, err)

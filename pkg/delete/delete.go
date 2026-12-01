@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"maps"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/log"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
@@ -165,7 +166,7 @@ func clientSetToDeleters(clients client.ClientSet) Deleters {
 	}
 
 	deleterForConfigType[string(config.CredentialVaultID)] = nil
-	if clients.CredentialVaultClient != nil {
+	if featureflags.CredentialVaultV2.Enabled() && clients.CredentialVaultClient != nil {
 		deleterForConfigType[string(config.CredentialVaultID)] = credentialvault.NewDeleter(clients.CredentialVaultClient)
 	}
 
