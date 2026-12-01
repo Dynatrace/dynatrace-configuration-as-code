@@ -29,6 +29,7 @@ import (
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
 	manifestloader "github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/manifest/loader"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/test/internal/monaco"
@@ -39,6 +40,7 @@ func TestCredentialVaultV2(t *testing.T) {
 	configFolder := "testdata/"
 	manifestPath := configFolder + "manifest.yaml"
 	environment := "platform_env"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	t.Run("Simple deployment creates the credential", func(t *testing.T) {
 		runner.Run(t, configFolder,
@@ -125,6 +127,29 @@ func TestCredentialVaultV2(t *testing.T) {
 				require.NoError(t, err)
 
 				assertCredentialCount(t, 1, result, "Referenced Credential_"+testContext.Suffix)
+			})
+	})
+
+	t.Run("With a disabled FF the deploy should fail", func(t *testing.T) {
+		t.Setenv(featureflags.CredentialVaultV2.EnvName(), "false")
+
+		runner.Run(t, configFolder,
+			runner.Options{
+				runner.WithManifestPath(manifestPath),
+				runner.WithSuffix("CredentialVaultV2"),
+				runner.WithEnvironment(environment),
+				// cleanup loads the configs, which fails while the FF is disabled; nothing is deployed anyway
+				runner.WithoutCleanup(),
+			},
+			func(fs afero.Fs, testContext runner.TestContext) {
+				err := monaco.Run(t, fs, fmt.Sprintf("monaco deploy %s --project=single-credential --verbose", manifestPath))
+				assert.Error(t, err)
+
+				credentialVaultClient := createCredentialVaultClient(t, fs, manifestPath, environment)
+				result, err := credentialVaultClient.List(t.Context(), credentialvault.ListOptions{})
+				require.NoError(t, err)
+
+				assertCredentialCount(t, 0, result, "Sample Credentials_"+testContext.Suffix)
 			})
 	})
 }

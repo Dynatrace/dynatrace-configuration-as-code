@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,6 +35,7 @@ import (
 
 	coreapi "github.com/dynatrace/dynatrace-configuration-as-code-core/api"
 	corerest "github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/idutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
@@ -944,7 +946,14 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 		callErr              error
 		noRetries            bool
 		wantDeprecationError bool
+		ffDisabled           bool
 	}{
+		{
+			name:       "credential-vault POST returning 404 with disabled FF has no deprecation message",
+			theAPI:     credentialVaultAPI,
+			callErr:    coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			ffDisabled: true,
+		},
 		{
 			name:                 "credential-vault POST returning 404 adds deprecation message",
 			theAPI:               credentialVaultAPI,
@@ -994,6 +1003,7 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(featureflags.CredentialVaultV2.EnvName(), strconv.FormatBool(!tt.ffDisabled))
 			var opts []func(*ConfigClient)
 			if tt.noRetries {
 				opts = append(opts, WithRetrySettingsForClassic(RetrySettings{}))

@@ -38,6 +38,7 @@ import (
 func TestDryRunWithOAuth(t *testing.T) {
 	configFolder := "testdata/integration-all-configs/"
 	manifest := configFolder + "manifest.yaml"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	runner.Run(t, configFolder,
 		runner.Options{
@@ -53,6 +54,7 @@ func TestDryRunWithOAuth(t *testing.T) {
 func TestDryRunWithPlatformToken(t *testing.T) {
 	configFolder := "testdata/integration-all-configs/"
 	manifest := configFolder + "manifest.yaml"
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	runner.Run(t, configFolder,
 		runner.Options{

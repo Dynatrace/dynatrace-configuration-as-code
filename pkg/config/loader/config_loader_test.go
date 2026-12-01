@@ -27,6 +27,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/coordinate"
@@ -72,6 +73,7 @@ func Test_parseConfigs(t *testing.T) {
 
 	tests := []struct {
 		name              string
+		envVars           map[string]string
 		filePathArgument  string
 		filePathOnDisk    string
 		fileContentOnDisk string
@@ -1491,7 +1493,8 @@ configs:
 			wantErrorsContain: []string{"unknown API: slo"},
 		},
 		{
-			name:             "Credential vault config",
+			name:             "Credential vault config with FF on",
+			envVars:          map[string]string{featureflags.CredentialVaultV2.EnvName(): "true"},
 			filePathArgument: "test-file.yaml",
 			filePathOnDisk:   "test-file.yaml",
 			fileContentOnDisk: `
@@ -1521,6 +1524,21 @@ configs:
 			},
 		},
 		{
+			name:             "Credential vault config with FF off",
+			envVars:          map[string]string{featureflags.CredentialVaultV2.EnvName(): "false"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: credential-config-id
+  config:
+    name: 'My credential'
+    template: 'profile.json'
+  type: credential-vault-v2
+`,
+			wantErrorsContain: []string{"unknown config-type \"credential-vault-v2\""},
+		},
+		{
 			name:             "Credential vault written as api config",
 			filePathArgument: "test-file.yaml",
 			filePathOnDisk:   "test-file.yaml",
@@ -1537,6 +1555,7 @@ configs:
 		},
 		{
 			name:             "Credential vault config without name",
+			envVars:          map[string]string{featureflags.CredentialVaultV2.EnvName(): "true"},
 			filePathArgument: "test-file.yaml",
 			filePathOnDisk:   "test-file.yaml",
 			fileContentOnDisk: `
@@ -1998,6 +2017,9 @@ configs:
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.envVars {
+				t.Setenv(k, v)
+			}
 			testFs := afero.NewMemMapFs()
 			_ = afero.WriteFile(testFs, tt.filePathOnDisk, []byte(tt.fileContentOnDisk), 0644)
 			_ = afero.WriteFile(testFs, "profile.json", []byte("{}"), 0644)

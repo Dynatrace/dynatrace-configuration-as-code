@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 )
 
 // TestSegmentsClient is a fake client that returns an unimplemented error on every execution of any method.
@@ -66,5 +67,24 @@ func (TestServiceLevelObjectiveClient) Create(ctx context.Context, data []byte) 
 }
 
 func (TestServiceLevelObjectiveClient) Delete(ctx context.Context, id string) (api.Response, error) {
+	return api.Response{}, fmt.Errorf("unimplemented")
+}
+
+// TestCredentialVaultClient is a fake client that returns an unimplemented error on every execution of any method.
+type TestCredentialVaultClient struct{}
+
+func (TestCredentialVaultClient) List(ctx context.Context, options credentialvault.ListOptions) (api.PagedListResponse, error) {
+	return api.PagedListResponse{}, fmt.Errorf("unimplemented")
+}
+
+func (TestCredentialVaultClient) Update(ctx context.Context, id string, data []byte) (api.Response, error) {
+	return api.Response{}, fmt.Errorf("unimplemented")
+}
+
+func (TestCredentialVaultClient) Create(ctx context.Context, data []byte) (api.Response, error) {
+	return api.Response{}, fmt.Errorf("unimplemented")
+}
+
+func (TestCredentialVaultClient) Delete(ctx context.Context, id string) (api.Response, error) {
 	return api.Response{}, fmt.Errorf("unimplemented")
 }

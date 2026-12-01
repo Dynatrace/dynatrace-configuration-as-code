@@ -24,6 +24,7 @@ import (
 	"github.com/mitchellh/mapstructure"
 	"golang.org/x/exp/maps"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 )
 
@@ -86,6 +87,9 @@ func (c *TypeDefinition) UnmarshalYAML(unmarshal func(any) error) error {
 		case ServiceLevelObjectiveType:
 			c.Type = config.ServiceLevelObjective{}
 		case CredentialVaultType:
+			if !featureflags.CredentialVaultV2.Enabled() {
+				return fmt.Errorf("unknown config-type %q", str)
+			}
 			c.Type = config.CredentialVault{}
 		default:
 			c.Type = config.ClassicApiType{Api: str}

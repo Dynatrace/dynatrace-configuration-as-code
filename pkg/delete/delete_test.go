@@ -38,6 +38,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/automation"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/buckets"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/idutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/log"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/testutils/matcher"
@@ -1045,6 +1046,33 @@ func TestDelete_SLOv2(t *testing.T) {
 	err := delete.Configs(t.Context(), client.ClientSet{ServiceLevelObjectiveClient: &c}, given)
 	// DummyClient returns unimplemented error on every execution of any method
 	assert.Error(t, err, "unimplemented")
+}
+
+func TestDelete_CredentialVaultV2(t *testing.T) {
+	// the test client returns an "unimplemented" error on every call, so an error means the deleter was invoked
+	c := client.TestCredentialVaultClient{}
+	given := delete.DeleteEntries{
+		"credential-vault-v2": {
+			{
+				Type:           "credential-vault-v2",
+				OriginObjectId: "originObjectID",
+			},
+		},
+	}
+
+	t.Run("With enabled FF", func(t *testing.T) {
+		t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
+
+		err := delete.Configs(t.Context(), client.ClientSet{CredentialVaultClient: &c}, given)
+		assert.Error(t, err)
+	})
+
+	t.Run("With disabled FF", func(t *testing.T) {
+		t.Setenv(featureflags.CredentialVaultV2.EnvName(), "false")
+
+		err := delete.Configs(t.Context(), client.ClientSet{CredentialVaultClient: &c}, given)
+		assert.NoError(t, err)
+	})
 }
 
 // TestDelete_EmptyDeleteEntriesShouldNotLog tests that no logs are produced when no configs are requested to be deleted.

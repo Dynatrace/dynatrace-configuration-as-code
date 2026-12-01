@@ -29,6 +29,7 @@ import (
 	"go.yaml.in/yaml/v2"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/cmd/monaco/generate/deletefile"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/testutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/timeutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
@@ -75,6 +76,7 @@ func TestInvalidCommandUsage(t *testing.T) {
 func TestGeneratesValidDeleteFile(t *testing.T) {
 
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -110,6 +112,7 @@ func TestGeneratesValidDeleteFile(t *testing.T) {
 
 func TestGeneratesValidDeleteFileWithCustomValues(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -136,6 +139,7 @@ func TestGeneratesValidDeleteFileWithCustomValues(t *testing.T) {
 
 func TestGeneratesValidDeleteFileWithCorrectDocumentPointers(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -164,6 +168,7 @@ func TestGeneratesValidDeleteFileWithCorrectDocumentPointers(t *testing.T) {
 
 func TestGeneratesValidDeleteFileWithFilter(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -183,6 +188,7 @@ func TestGeneratesValidDeleteFileWithFilter(t *testing.T) {
 
 func TestGeneratesValidDeleteFile_ForSpecificEnv(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	outputFolder := "output-folder"
 
@@ -233,6 +239,7 @@ func TestGeneratesValidDeleteFile_ForSpecificEnv(t *testing.T) {
 func TestGeneratesValidDeleteFile_ForSingleProject(t *testing.T) {
 
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -250,6 +257,7 @@ func TestGeneratesValidDeleteFile_ForSingleProject(t *testing.T) {
 
 func TestGeneratesValidDeleteFile_OmittingClassicConfigsWithNonStringNames(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	fs := testutils.CreateTestFileSystem()
 	outputFolder := "output-folder"
@@ -290,6 +298,7 @@ func assertDeleteEntries(t *testing.T, entries map[string][]pointer.DeletePointe
 
 func TestDoesNotOverwriteExistingFiles(t *testing.T) {
 	t.Setenv("TOKEN", "some-value")
+	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
 
 	t.Run("default filename", func(t *testing.T) {
 		time := timeutils.TimeAnchor().Format("20060102-150405")

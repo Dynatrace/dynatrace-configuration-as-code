@@ -23,6 +23,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/delete"
@@ -40,4 +41,23 @@ func TestDeleteAll_SLOv2(t *testing.T) {
 
 	err := delete.All(t.Context(), client.ClientSet{ServiceLevelObjectiveClient: &c}, api.APIs{})
 	assert.Error(t, err, "unimplemented")
+}
+
+func TestDeleteAll_CredentialVaultV2(t *testing.T) {
+	// the test client returns an "unimplemented" error on every call, so an error means the purger was invoked
+	c := client.TestCredentialVaultClient{}
+
+	t.Run("With enabled FF", func(t *testing.T) {
+		t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
+
+		err := delete.All(t.Context(), client.ClientSet{CredentialVaultClient: &c}, api.APIs{})
+		assert.Error(t, err)
+	})
+
+	t.Run("With disabled FF", func(t *testing.T) {
+		t.Setenv(featureflags.CredentialVaultV2.EnvName(), "false")
+
+		err := delete.All(t.Context(), client.ClientSet{CredentialVaultClient: &c}, api.APIs{})
+		assert.NoError(t, err)
+	})
 }
