@@ -367,6 +367,44 @@ func TestConfig_Render_ErrorsOnInvalidJson(t *testing.T) {
 	assert.ErrorAs(t, err, &configErrors.InvalidJsonError{})
 }
 
+func TestConfig_Render_DocumentContentFormat(t *testing.T) {
+	const markdown = "---\nname: my-resource\n---\n\n# {{ .title }}\n\nSome text."
+
+	t.Run("markdown document is rendered without JSON validation", func(t *testing.T) {
+		c := Config{
+			Template: template.NewInMemoryTemplate("id", markdown),
+			Type:     DocumentType{Kind: AIAgentResourceKind},
+		}
+
+		rendered, err := c.Render(map[string]any{"title": "My resource"})
+
+		require.NoError(t, err)
+		assert.Equal(t, "---\nname: my-resource\n---\n\n# My resource\n\nSome text.", rendered)
+	})
+
+	t.Run("markdown document still fails on template errors", func(t *testing.T) {
+		c := Config{
+			Template: template.NewInMemoryTemplate("id", "# {{ .title "),
+			Type:     DocumentType{Kind: AIAgentResourceKind},
+		}
+
+		_, err := c.Render(map[string]any{"title": "My resource"})
+
+		assert.Error(t, err)
+	})
+
+	t.Run("JSON document still fails on invalid JSON", func(t *testing.T) {
+		c := Config{
+			Template: template.NewInMemoryTemplate("id", markdown),
+			Type:     DocumentType{Kind: DashboardKind},
+		}
+
+		_, err := c.Render(map[string]any{"title": "My resource"})
+
+		assert.ErrorAs(t, err, &configErrors.InvalidJsonError{})
+	})
+}
+
 func toParameterMap(params []parameter.NamedParameter) map[string]parameter.Parameter {
 	result := make(map[string]parameter.Parameter)
 

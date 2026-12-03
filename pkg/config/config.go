@@ -118,6 +118,10 @@ func (c *Config) Render(properties map[string]any) (string, error) {
 		}
 	}
 
+	if !c.mustBeValidJSON() {
+		return renderedConfig, nil
+	}
+
 	err = json.ValidateJson(renderedConfig, json.Location{
 		Coordinate:       c.Coordinate,
 		Group:            c.Group,
@@ -138,6 +142,15 @@ func (c *Config) Render(properties map[string]any) (string, error) {
 	}
 
 	return renderedConfig, nil
+}
+
+func (c *Config) mustBeValidJSON() bool {
+	documentType, isDocument := c.Type.(DocumentType)
+	if !isDocument {
+		return true
+	}
+
+	return documentType.Kind.ContentFormat() == DocumentContentFormatJSON
 }
 
 // DefaultParameterParsers map defining a set of default parsers which can be used to load configurations
