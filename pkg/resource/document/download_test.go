@@ -149,7 +149,7 @@ func TestDownloader_Download(t *testing.T) {
 		},
 		OriginObjectId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02",
 		Type:           config.DocumentType{Kind: config.AIAgentDefinitionKind, Private: true},
-		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02", "{}"),
+		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02", "# My AI agent definition\n\nYou are a \"helpful\" agent."),
 		Parameters: config.Parameters{
 			config.NameParameter: &value.ValueParameter{Value: "My AI agent definition"},
 		},

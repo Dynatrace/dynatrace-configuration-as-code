@@ -34,7 +34,7 @@ func TestDocumentKind_ContentFormatAndFileExtension(t *testing.T) {
 		{NotebookKind, DocumentContentFormatJSON, ".json"},
 		{LaunchpadKind, DocumentContentFormatJSON, ".json"},
 		{OnionLogsDashboardKind, DocumentContentFormatJSON, ".json"},
-		{AIAgentDefinitionKind, DocumentContentFormatJSON, ".json"},
+		{AIAgentDefinitionKind, DocumentContentFormatMarkdown, ".md"},
 		{AIAgentResourceKind, DocumentContentFormatMarkdown, ".md"},
 		{"unknown-kind", DocumentContentFormatJSON, ".json"},
 	}

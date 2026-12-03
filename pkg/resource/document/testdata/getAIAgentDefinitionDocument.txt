@@ -7,5 +7,7 @@ Content-Type: application/json
 Content-Disposition: form-data; name="content"; filename="My AI agent definition"
 Content-Type: application/octet-stream
 
-{}
+# My AI agent definition
+
+You are a "helpful" agent.
 --AgentDefbndryBBBBBBBBBBBBBBBBBBBBBBB--
