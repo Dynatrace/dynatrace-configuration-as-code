@@ -1629,16 +1629,17 @@ func TestExtractTemplate_FileExtensionDependsOnDocumentKind(t *testing.T) {
 	tests := []struct {
 		name         string
 		configType   config.Type
+		templateID   string
 		expectedName string
 	}{
-		{"markdown document", config.DocumentType{Kind: config.AIAgentResourceKind}, "markdown-doc.md"},
-		{"json document", config.DocumentType{Kind: config.DashboardKind}, "json-doc.json"},
-		{"non-document config", config.ClassicApiType{Api: "alerting-profile"}, "classic-config.json"},
+		{"markdown document", config.DocumentType{Kind: config.AIAgentResourceKind}, "markdown-doc", "markdown-doc.md"},
+		{"json document", config.DocumentType{Kind: config.DashboardKind}, "json-doc", "json-doc.json"},
+		{"non-document config", config.ClassicApiType{Api: "alerting-profile"}, "classic-config", "classic-config.json"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := &detailedSerializerContext{serializerContext: &serializerContext{configFolder: "project/document"}}
-			cfg := config.Config{Type: tt.configType, Template: template.NewInMemoryTemplate(strings.TrimSuffix(tt.expectedName, filepath.Ext(tt.expectedName)), "content")}
+			cfg := config.Config{Type: tt.configType, Template: template.NewInMemoryTemplate(tt.templateID, "content")}
 
 			name, templ, err := extractTemplate(ctx, cfg)
 

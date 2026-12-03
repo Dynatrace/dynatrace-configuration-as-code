@@ -41,20 +41,14 @@ func TestDocumentKind_ContentFormatAndFileExtension(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.kind), func(t *testing.T) {
 			assert.Equal(t, tt.expectedFormat, tt.kind.ContentFormat())
-			assert.Equal(t, tt.expectedExtension, tt.kind.FileExtension())
+			assert.Equal(t, tt.expectedExtension, tt.kind.ContentFormat().FileExtension())
 		})
 	}
 }
 
-func TestTemplateFileExtension(t *testing.T) {
-	assert.Equal(t, ".md", TemplateFileExtension(DocumentType{Kind: AIAgentResourceKind}))
-	assert.Equal(t, ".json", TemplateFileExtension(DocumentType{Kind: DashboardKind}))
-	assert.Equal(t, ".json", TemplateFileExtension(ClassicApiType{Api: "alerting-profile"}))
-	assert.Equal(t, ".json", TemplateFileExtension(SettingsType{SchemaId: "builtin:alerting.profile"}))
-}
-
-func TestDocumentContentFormat_AllFormatsHaveAFileExtension(t *testing.T) {
-	for kind, format := range documentKindContentFormats {
-		assert.Contains(t, documentContentFormatFileExtensions, format, "content format of kind %q has no file extension", kind)
-	}
+func TestTemplateFormat(t *testing.T) {
+	assert.Equal(t, DocumentContentFormatMarkdown, TemplateFormat(DocumentType{Kind: AIAgentResourceKind}))
+	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(DocumentType{Kind: DashboardKind}))
+	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(ClassicApiType{Api: "alerting-profile"}))
+	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(SettingsType{SchemaId: "builtin:alerting.profile"}))
 }

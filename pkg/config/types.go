@@ -158,37 +158,30 @@ const (
 	DocumentContentFormatMarkdown DocumentContentFormat = "markdown"
 )
 
-// documentKindContentFormats lists the document kinds whose content is not JSON.
-var documentKindContentFormats = map[DocumentKind]DocumentContentFormat{
-	AIAgentDefinitionKind: DocumentContentFormatMarkdown,
-	AIAgentResourceKind:   DocumentContentFormatMarkdown,
-}
-
-var documentContentFormatFileExtensions = map[DocumentContentFormat]string{
-	DocumentContentFormatJSON:     ".json",
-	DocumentContentFormatMarkdown: ".md",
-}
-
-// ContentFormat returns the content format of the document kind. Kinds not listed otherwise use JSON.
+// ContentFormat returns the content format of the document kind.
 func (k DocumentKind) ContentFormat() DocumentContentFormat {
-	if format, ok := documentKindContentFormats[k]; ok {
-		return format
+	switch k {
+	case AIAgentDefinitionKind, AIAgentResourceKind:
+		return DocumentContentFormatMarkdown
+	default:
+		return DocumentContentFormatJSON
+	}
+}
+
+// FileExtension returns the file extension, including the leading dot, used for templates of the content format.
+func (f DocumentContentFormat) FileExtension() string {
+	if f == DocumentContentFormatMarkdown {
+		return ".md"
+	}
+	return ".json"
+}
+
+// TemplateFormat returns the format of a config's template. Only some document kinds are not JSON.
+func TemplateFormat(t Type) DocumentContentFormat {
+	if documentType, ok := t.(DocumentType); ok {
+		return documentType.Kind.ContentFormat()
 	}
 	return DocumentContentFormatJSON
-}
-
-// FileExtension returns the file extension, including the leading dot, used for templates of the document kind.
-func (k DocumentKind) FileExtension() string {
-	return documentContentFormatFileExtensions[k.ContentFormat()]
-}
-
-// TemplateFileExtension returns the file extension, including the leading dot, used for templates of the given config type.
-// Documents use the extension of their kind; all other config types use JSON.
-func TemplateFileExtension(t Type) string {
-	if documentType, ok := t.(DocumentType); ok {
-		return documentType.Kind.FileExtension()
-	}
-	return documentContentFormatFileExtensions[DocumentContentFormatJSON]
 }
 
 func (DocumentType) ID() TypeID {
