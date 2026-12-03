@@ -1624,3 +1624,28 @@ func TestPrepareFileName(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractTemplate_FileExtensionDependsOnDocumentKind(t *testing.T) {
+	tests := []struct {
+		name         string
+		configType   config.Type
+		expectedName string
+	}{
+		{"markdown document", config.DocumentType{Kind: config.AIAgentResourceKind}, "markdown-doc.md"},
+		{"json document", config.DocumentType{Kind: config.DashboardKind}, "json-doc.json"},
+		{"non-document config", config.ClassicApiType{Api: "alerting-profile"}, "classic-config.json"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := &detailedSerializerContext{serializerContext: &serializerContext{configFolder: "project/document"}}
+			cfg := config.Config{Type: tt.configType, Template: template.NewInMemoryTemplate(strings.TrimSuffix(tt.expectedName, filepath.Ext(tt.expectedName)), "content")}
+
+			name, templ, err := extractTemplate(ctx, cfg)
+
+			assert.NoError(t, err)
+			assert.Equal(t, tt.expectedName, name)
+			assert.Equal(t, filepath.Join("project/document", tt.expectedName), templ.templatePath)
+			assert.Equal(t, "content", templ.content)
+		})
+	}
+}

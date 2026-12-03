@@ -162,7 +162,7 @@ func TestDownloader_Download(t *testing.T) {
 		},
 		OriginObjectId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03",
 		Type:           config.DocumentType{Kind: config.AIAgentResourceKind, Private: true},
-		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03", "{}"),
+		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03", "---\nname: my-resource\n---\n\n# My AI agent resource\n\nSome \"quoted\" text."),
 		Parameters: config.Parameters{
 			config.NameParameter: &value.ValueParameter{Value: "My AI agent resource"},
 		},

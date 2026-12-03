@@ -108,7 +108,7 @@ func convertDocumentResponse(ctx context.Context, documentSource DownloadSource,
 		config.NameParameter: &value.ValueParameter{Value: documentResponse.Name},
 	}
 
-	templateFromResponse, err := createTemplateFromResponse(documentResponse)
+	templateFromResponse, err := createTemplateFromResponse(documentResponse, documentType.Kind)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("failed to create template: %w", err)
 	}
@@ -126,7 +126,11 @@ func convertDocumentResponse(ctx context.Context, documentSource DownloadSource,
 	}, nil
 }
 
-func createTemplateFromResponse(response documents.Response) (template.Template, error) {
+func createTemplateFromResponse(response documents.Response, kind config.DocumentKind) (template.Template, error) {
+	if kind.ContentFormat() != config.DocumentContentFormatJSON {
+		return template.NewInMemoryTemplate(response.ID, string(response.Data)), nil
+	}
+
 	var data map[string]any
 	err := json.Unmarshal(response.Data, &data)
 	if err != nil {

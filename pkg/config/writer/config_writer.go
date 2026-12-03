@@ -600,7 +600,7 @@ func extractTemplate(context *detailedSerializerContext, cfg config.Config) (str
 			}
 			name = n
 		} else {
-			name = prepareFileName(t.ID(), ".json")
+			name = prepareFileName(t.ID(), config.TemplateFileExtension(cfg.Type))
 			path = filepath.Join(context.configFolder, name)
 		}
 	default:
