@@ -1,0 +1,10 @@
+configs:
+- id: my-onion-logs-dashboard
+  config:
+    name: my-onion-logs-dashboard
+    template: onion-logs-dashboard.json
+    skip: false
+  type:
+    document:
+      kind: onion-logs-dashboard
+      private: true

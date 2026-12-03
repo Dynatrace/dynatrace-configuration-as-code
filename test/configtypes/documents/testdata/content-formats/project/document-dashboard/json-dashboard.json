@@ -1,0 +1,14 @@
+{
+  "version": 14,
+  "variables": [],
+  "tiles": {
+    "0": {
+      "type": "markdown",
+      "content": "# Monaco integration test dashboard\n\nDeployed next to a Markdown ai-agent-resource."
+    }
+  },
+  "layouts": {
+    "0": { "x": 0, "y": 0, "w": 12, "h": 4 }
+  },
+  "importedWithCode": false
+}

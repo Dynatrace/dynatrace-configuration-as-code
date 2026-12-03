@@ -1,0 +1,10 @@
+configs:
+- id: json-dashboard
+  config:
+    name: json-dashboard
+    template: json-dashboard.json
+    skip: false
+  type:
+    document:
+      kind: dashboard
+      private: true
