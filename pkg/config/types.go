@@ -158,6 +158,11 @@ const (
 	DocumentContentFormatMarkdown DocumentContentFormat = "markdown"
 )
 
+const (
+	JSONFileExtension     = ".json"
+	MarkdownFileExtension = ".md"
+)
+
 // ContentFormat returns the content format of the document kind.
 func (k DocumentKind) ContentFormat() DocumentContentFormat {
 	switch k {
@@ -173,9 +178,9 @@ func (k DocumentKind) ContentFormat() DocumentContentFormat {
 // FileExtension returns the file extension, including the leading dot, used for templates of the content format.
 func (f DocumentContentFormat) FileExtension() string {
 	if f == DocumentContentFormatMarkdown {
-		return ".md"
+		return MarkdownFileExtension
 	}
-	return ".json"
+	return JSONFileExtension
 }
 
 // TemplateFormat returns the format of a config's template. Only some document kinds are not JSON.
