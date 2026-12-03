@@ -163,6 +163,8 @@ func (k DocumentKind) ContentFormat() DocumentContentFormat {
 	switch k {
 	case AIAgentDefinitionKind, AIAgentResourceKind:
 		return DocumentContentFormatMarkdown
+	case DashboardKind, NotebookKind, LaunchpadKind, OnionLogsDashboardKind:
+		return DocumentContentFormatJSON
 	default:
 		return DocumentContentFormatJSON
 	}
