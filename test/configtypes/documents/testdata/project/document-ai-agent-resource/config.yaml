@@ -1,0 +1,10 @@
+configs:
+- id: my-ai-agent-resource
+  config:
+    name: my-ai-agent-resource
+    template: ai-agent-resource.md
+    skip: false
+  type:
+    document:
+      kind: ai-agent-resource
+      private: true

@@ -1,0 +1,10 @@
+configs:
+- id: markdown-resource
+  config:
+    name: markdown-resource
+    template: markdown-resource.md
+    skip: false
+  type:
+    document:
+      kind: ai-agent-resource
+      private: true

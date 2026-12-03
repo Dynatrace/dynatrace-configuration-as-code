@@ -119,5 +119,12 @@ func TestDocuments(t *testing.T) {
 			result, err = clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("(name='my_empty_launchpad_%s' and type='launchpad') or (name='my_monaco_launchpad_%s' and type='launchpad')", testContext.Suffix, testContext.Suffix))
 			assert.NoError(t, err)
 			assert.Len(t, result.Responses, 2)
+
+			// check that documents of the newer types were created with the right type
+			for _, kind := range []string{"onion-logs-dashboard", "ai-agent-definition", "ai-agent-resource"} {
+				result, err = clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("name='my-%s_%s' and type='%s'", kind, testContext.Suffix, kind))
+				assert.NoError(t, err)
+				assert.Len(t, result.Responses, 1, "expected one document of type %s", kind)
+			}
 		})
 }
