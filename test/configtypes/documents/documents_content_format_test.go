@@ -110,7 +110,7 @@ func TestDocumentsMarkdownAndJSONSideBySide(t *testing.T) {
 }
 
 // download runs a documents-only download into the given output folder and returns the folder of the downloaded project.
-func download(t *testing.T, fs afero.Fs, manifestPath string, environment string, outputFolder string) string {
+func download(t *testing.T, fs afero.Fs, manifestPath, environment, outputFolder string) string {
 	t.Helper()
 	outputFolder, err := filepath.Abs(outputFolder)
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func download(t *testing.T, fs afero.Fs, manifestPath string, environment string
 // downloadedTemplatePath reads the downloaded config.yaml of the given document folder and returns the path of the
 // template that belongs to the document with the given ID. The file name is taken from config.yaml rather than
 // derived from the ID, because the writer adds a counter to the name when the same name was already used in the process.
-func downloadedTemplatePath(t *testing.T, fs afero.Fs, projectFolder string, documentFolder string, documentID string) string {
+func downloadedTemplatePath(t *testing.T, fs afero.Fs, projectFolder, documentFolder, documentID string) string {
 	t.Helper()
 	var configFile struct {
 		Configs []struct {
@@ -145,7 +145,7 @@ func downloadedTemplatePath(t *testing.T, fs afero.Fs, projectFolder string, doc
 	return ""
 }
 
-func findSingleDocumentID(t *testing.T, clientSet *client.ClientSet, name string, documentType string) string {
+func findSingleDocumentID(t *testing.T, clientSet *client.ClientSet, name, documentType string) string {
 	t.Helper()
 	result, err := clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("name='%s' and type='%s'", name, documentType))
 	require.NoError(t, err)
@@ -161,7 +161,7 @@ func getDocumentContent(t *testing.T, clientSet *client.ClientSet, id string) st
 }
 
 // editDashboardTile appends text to the content of the dashboard's first tile and returns the changed dashboard JSON.
-func editDashboardTile(t *testing.T, dashboard string, textToAppend string) string {
+func editDashboardTile(t *testing.T, dashboard, textToAppend string) string {
 	t.Helper()
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal([]byte(dashboard), &parsed))
@@ -188,7 +188,7 @@ func readFile(t *testing.T, fs afero.Fs, path string) string {
 	return string(content)
 }
 
-func writeFile(t *testing.T, fs afero.Fs, path string, content string) {
+func writeFile(t *testing.T, fs afero.Fs, path, content string) {
 	t.Helper()
 	require.NoError(t, afero.WriteFile(fs, path, []byte(content), 0644))
 }
