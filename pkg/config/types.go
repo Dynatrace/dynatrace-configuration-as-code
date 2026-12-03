@@ -148,6 +148,48 @@ var KnownDocumentKinds = []DocumentKind{
 	AIAgentResourceKind,
 }
 
+// DocumentContentFormat defines the format of a document's content.
+type DocumentContentFormat string
+
+const (
+	// DocumentContentFormatJSON is JSON content. It is validated and pretty-printed.
+	DocumentContentFormatJSON DocumentContentFormat = "json"
+	// DocumentContentFormatMarkdown is Markdown content. It is kept as-is.
+	DocumentContentFormatMarkdown DocumentContentFormat = "markdown"
+)
+
+// documentKindContentFormats lists the document kinds whose content is not JSON.
+var documentKindContentFormats = map[DocumentKind]DocumentContentFormat{
+	AIAgentResourceKind: DocumentContentFormatMarkdown,
+}
+
+var documentContentFormatFileExtensions = map[DocumentContentFormat]string{
+	DocumentContentFormatJSON:     ".json",
+	DocumentContentFormatMarkdown: ".md",
+}
+
+// ContentFormat returns the content format of the document kind. Kinds not listed otherwise use JSON.
+func (k DocumentKind) ContentFormat() DocumentContentFormat {
+	if format, ok := documentKindContentFormats[k]; ok {
+		return format
+	}
+	return DocumentContentFormatJSON
+}
+
+// FileExtension returns the file extension, including the leading dot, used for templates of the document kind.
+func (k DocumentKind) FileExtension() string {
+	return documentContentFormatFileExtensions[k.ContentFormat()]
+}
+
+// TemplateFileExtension returns the file extension, including the leading dot, used for templates of the given config type.
+// Documents use the extension of their kind; all other config types use JSON.
+func TemplateFileExtension(t Type) string {
+	if documentType, ok := t.(DocumentType); ok {
+		return documentType.Kind.FileExtension()
+	}
+	return documentContentFormatFileExtensions[DocumentContentFormatJSON]
+}
+
 func (DocumentType) ID() TypeID {
 	return DocumentTypeID
 }
