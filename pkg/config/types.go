@@ -160,7 +160,8 @@ const (
 
 // documentKindContentFormats lists the document kinds whose content is not JSON.
 var documentKindContentFormats = map[DocumentKind]DocumentContentFormat{
-	AIAgentResourceKind: DocumentContentFormatMarkdown,
+	AIAgentDefinitionKind: DocumentContentFormatMarkdown,
+	AIAgentResourceKind:   DocumentContentFormatMarkdown,
 }
 
 var documentContentFormatFileExtensions = map[DocumentContentFormat]string{

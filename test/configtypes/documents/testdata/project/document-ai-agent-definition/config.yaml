@@ -2,7 +2,7 @@ configs:
 - id: my-ai-agent-definition
   config:
     name: my-ai-agent-definition
-    template: ai-agent-definition.json
+    template: ai-agent-definition.md
     skip: false
   type:
     document:
