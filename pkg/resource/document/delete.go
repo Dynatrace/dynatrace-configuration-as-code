@@ -111,13 +111,9 @@ func (d Deleter) DeleteAll(ctx context.Context) error {
 }
 
 func getFilterForAllSupportedDocumentTypes() string {
-	return strings.Join(getMatchersForAllSupportedDocumentTypes(), " or ")
-}
-
-func getMatchersForAllSupportedDocumentTypes() []string {
-	matchers := make([]string, len(supportedDocumentTypes))
+	quotedTypes := make([]string, len(supportedDocumentTypes))
 	for i, t := range supportedDocumentTypes {
-		matchers[i] = fmt.Sprintf("type='%s'", t)
+		quotedTypes[i] = fmt.Sprintf("'%s'", t)
 	}
-	return matchers
+	return fmt.Sprintf("type in (%s)", strings.Join(quotedTypes, ", "))
 }
