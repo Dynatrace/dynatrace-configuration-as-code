@@ -127,22 +127,30 @@ func convertDocumentResponse(ctx context.Context, documentSource DownloadSource,
 }
 
 func createTemplateFromResponse(response documents.Response, kind config.DocumentKind) (template.Template, error) {
-	if kind.ContentFormat() != config.DocumentContentFormatJSON {
-		return template.NewInMemoryTemplate(response.ID, string(response.Data)), nil
+	content := string(response.Data)
+	if kind.ContentFormat() == config.DocumentContentFormatJSON {
+		prettyJSON, err := prettyPrintJSON(response.Data)
+		if err != nil {
+			return nil, err
+		}
+		content = prettyJSON
 	}
 
-	var data map[string]any
-	err := json.Unmarshal(response.Data, &data)
+	return template.NewInMemoryTemplate(response.ID, content), nil
+}
+
+func prettyPrintJSON(data []byte) (string, error) {
+	var parsed map[string]any
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		return "", fmt.Errorf("failed to unmarshal JSON: %w", err)
+	}
+
+	prettyJSON, err := json.MarshalIndent(parsed, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("failed to unmarshal JSON: %w", err)
+		return "", fmt.Errorf("failed to marshal JSON: %w", err)
 	}
 
-	bytes, err := json.MarshalIndent(data, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal JSON: %w", err)
-	}
-
-	return template.NewInMemoryTemplate(response.ID, string(bytes)), nil
+	return string(prettyJSON), nil
 }
 
 func getDocumentTypeFromResponse(response documents.Response) (config.DocumentType, error) {
