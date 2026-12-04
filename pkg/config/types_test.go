@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDocumentKind_ContentFormatAndFileExtension(t *testing.T) {
@@ -36,19 +37,47 @@ func TestDocumentKind_ContentFormatAndFileExtension(t *testing.T) {
 		{OnionLogsDashboardKind, DocumentContentFormatJSON, ".json"},
 		{AIAgentDefinitionKind, DocumentContentFormatMarkdown, ".md"},
 		{AIAgentResourceKind, DocumentContentFormatMarkdown, ".md"},
-		{"unknown-kind", DocumentContentFormatJSON, ".json"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.kind), func(t *testing.T) {
-			assert.Equal(t, tt.expectedFormat, tt.kind.ContentFormat())
-			assert.Equal(t, tt.expectedExtension, tt.kind.ContentFormat().FileExtension())
+			format, err := tt.kind.ContentFormat()
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.expectedFormat, format)
+			assert.Equal(t, tt.expectedExtension, format.FileExtension())
 		})
 	}
 }
 
+func TestDocumentKind_ContentFormat_ErrorsOnUnknownKind(t *testing.T) {
+	_, err := DocumentKind("unknown-kind").ContentFormat()
+
+	assert.EqualError(t, err, `unknown document kind "unknown-kind"`)
+}
+
 func TestTemplateFormat(t *testing.T) {
-	assert.Equal(t, DocumentContentFormatMarkdown, TemplateFormat(DocumentType{Kind: AIAgentResourceKind}))
-	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(DocumentType{Kind: DashboardKind}))
-	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(ClassicApiType{Api: "alerting-profile"}))
-	assert.Equal(t, DocumentContentFormatJSON, TemplateFormat(SettingsType{SchemaId: "builtin:alerting.profile"}))
+	tests := []struct {
+		name           string
+		configType     Type
+		expectedFormat DocumentContentFormat
+	}{
+		{"markdown document", DocumentType{Kind: AIAgentResourceKind}, DocumentContentFormatMarkdown},
+		{"json document", DocumentType{Kind: DashboardKind}, DocumentContentFormatJSON},
+		{"classic config", ClassicApiType{Api: "alerting-profile"}, DocumentContentFormatJSON},
+		{"settings config", SettingsType{SchemaId: "builtin:alerting.profile"}, DocumentContentFormatJSON},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			format, err := TemplateFormat(tt.configType)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.expectedFormat, format)
+		})
+	}
+}
+
+func TestTemplateFormat_ErrorsOnUnknownDocumentKind(t *testing.T) {
+	_, err := TemplateFormat(DocumentType{Kind: "unknown-kind"})
+
+	assert.Error(t, err)
 }

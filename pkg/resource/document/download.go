@@ -127,8 +127,13 @@ func convertDocumentResponse(ctx context.Context, documentSource DownloadSource,
 }
 
 func createTemplateFromResponse(response documents.Response, kind config.DocumentKind) (template.Template, error) {
+	contentFormat, err := kind.ContentFormat()
+	if err != nil {
+		return nil, err
+	}
+
 	content := string(response.Data)
-	if kind.ContentFormat() == config.DocumentContentFormatJSON {
+	if contentFormat == config.DocumentContentFormatJSON {
 		prettyJSON, err := prettyPrintJSON(response.Data)
 		if err != nil {
 			return nil, err
