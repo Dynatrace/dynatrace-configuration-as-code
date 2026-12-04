@@ -600,7 +600,11 @@ func extractTemplate(context *detailedSerializerContext, cfg config.Config) (str
 			}
 			name = n
 		} else {
-			name = prepareFileName(t.ID(), config.TemplateFormat(cfg.Type).FileExtension())
+			templateFormat, err := config.TemplateFormat(cfg.Type)
+			if err != nil {
+				return "", configTemplate{}, newDetailedConfigWriterError(context.serializerContext, err)
+			}
+			name = prepareFileName(t.ID(), templateFormat.FileExtension())
 			path = filepath.Join(context.configFolder, name)
 		}
 	default:

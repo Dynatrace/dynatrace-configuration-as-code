@@ -16,6 +16,8 @@
 
 package config
 
+import "fmt"
+
 const (
 	SettingsTypeID          TypeID = "settings"
 	ClassicApiTypeID        TypeID = "classic"
@@ -163,15 +165,15 @@ const (
 	MarkdownFileExtension = ".md"
 )
 
-// ContentFormat returns the content format of the document kind.
-func (k DocumentKind) ContentFormat() DocumentContentFormat {
+// ContentFormat returns the content format of the document kind, or an error if the kind is unknown.
+func (k DocumentKind) ContentFormat() (DocumentContentFormat, error) {
 	switch k {
 	case AIAgentDefinitionKind, AIAgentResourceKind:
-		return DocumentContentFormatMarkdown
+		return DocumentContentFormatMarkdown, nil
 	case DashboardKind, NotebookKind, LaunchpadKind, OnionLogsDashboardKind:
-		return DocumentContentFormatJSON
+		return DocumentContentFormatJSON, nil
 	default:
-		return DocumentContentFormatJSON
+		return "", fmt.Errorf("unknown document kind %q", k)
 	}
 }
 
@@ -184,11 +186,11 @@ func (f DocumentContentFormat) FileExtension() string {
 }
 
 // TemplateFormat returns the format of a config's template. Only some document kinds are not JSON.
-func TemplateFormat(t Type) DocumentContentFormat {
+func TemplateFormat(t Type) (DocumentContentFormat, error) {
 	if documentType, ok := t.(DocumentType); ok {
 		return documentType.Kind.ContentFormat()
 	}
-	return DocumentContentFormatJSON
+	return DocumentContentFormatJSON, nil
 }
 
 func (DocumentType) ID() TypeID {

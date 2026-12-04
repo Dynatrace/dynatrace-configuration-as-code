@@ -500,7 +500,10 @@ func TestDeploy_WithNotExistingDocumentKind_Fails(t *testing.T) {
 	}
 	client := document.NewMockDeploySource(gomock.NewController(t))
 
-	_, err := runDeployTest(t, client, documentConfig)
+	parameters, errs := documentConfig.ResolveParameterValues(entities.New())
+	require.Empty(t, errs)
+	// in prod code an impossible case, as config.Render already fails for unknown document kinds
+	_, err := document.NewDeployAPI(client).Deploy(t.Context(), parameters, "{}", documentConfig)
 	assert.EqualError(t, err, "unknown document type: new-not-existing-one")
 }
 

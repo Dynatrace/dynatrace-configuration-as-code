@@ -118,7 +118,11 @@ func (c *Config) Render(properties map[string]any) (string, error) {
 		}
 	}
 
-	if TemplateFormat(c.Type) != DocumentContentFormatJSON {
+	templateFormat, err := TemplateFormat(c.Type)
+	if err != nil {
+		return "", err
+	}
+	if templateFormat != DocumentContentFormatJSON {
 		return renderedConfig, nil
 	}
 
