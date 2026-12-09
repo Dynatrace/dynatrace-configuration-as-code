@@ -132,11 +132,11 @@ func TestDownloader_Download(t *testing.T) {
 		Coordinate: coordinate.Coordinate{
 			Project:  "project",
 			Type:     "document",
-			ConfigId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e01",
+			ConfigId: "34567812-1234-1234-1234-0123456789ab",
 		},
-		OriginObjectId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e01",
+		OriginObjectId: "34567812-1234-1234-1234-0123456789ab",
 		Type:           config.DocumentType{Kind: config.OnionLogsDashboardKind, Private: true},
-		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e01", "{}"),
+		Template:       template.NewInMemoryTemplate("34567812-1234-1234-1234-0123456789ab", "{}"),
 		Parameters: config.Parameters{
 			config.NameParameter: &value.ValueParameter{Value: "Onion logs dashboard"},
 		},
@@ -145,11 +145,11 @@ func TestDownloader_Download(t *testing.T) {
 		Coordinate: coordinate.Coordinate{
 			Project:  "project",
 			Type:     "document",
-			ConfigId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02",
+			ConfigId: "45678123-1234-1234-1234-0123456789ab",
 		},
-		OriginObjectId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02",
+		OriginObjectId: "45678123-1234-1234-1234-0123456789ab",
 		Type:           config.DocumentType{Kind: config.AIAgentDefinitionKind, Private: true},
-		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02", "# My AI agent definition\n\nYou are a \"helpful\" agent."),
+		Template:       template.NewInMemoryTemplate("45678123-1234-1234-1234-0123456789ab", "# My AI agent definition\n\nYou are a \"helpful\" agent."),
 		Parameters: config.Parameters{
 			config.NameParameter: &value.ValueParameter{Value: "My AI agent definition"},
 		},
@@ -158,11 +158,11 @@ func TestDownloader_Download(t *testing.T) {
 		Coordinate: coordinate.Coordinate{
 			Project:  "project",
 			Type:     "document",
-			ConfigId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03",
+			ConfigId: "56781234-1234-1234-1234-0123456789ab",
 		},
-		OriginObjectId: "3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03",
+		OriginObjectId: "56781234-1234-1234-1234-0123456789ab",
 		Type:           config.DocumentType{Kind: config.AIAgentResourceKind, Private: true},
-		Template:       template.NewInMemoryTemplate("3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03", "---\nname: my-resource\n---\n\n# My AI agent resource\n\nSome \"quoted\" text."),
+		Template:       template.NewInMemoryTemplate("56781234-1234-1234-1234-0123456789ab", "---\nname: my-resource\n---\n\n# My AI agent resource\n\nSome \"quoted\" text."),
 		Parameters: config.Parameters{
 			config.NameParameter: &value.ValueParameter{Value: "My AI agent resource"},
 		},
@@ -318,7 +318,7 @@ func TestDownloader_Download(t *testing.T) {
 					}
 				},
 				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e01", request.URL.Path)
+					assert.Equal(t, "/platform/document/v1/documents/34567812-1234-1234-1234-0123456789ab", request.URL.Path)
 				},
 			},
 			{
@@ -348,7 +348,7 @@ func TestDownloader_Download(t *testing.T) {
 					}
 				},
 				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e02", request.URL.Path)
+					assert.Equal(t, "/platform/document/v1/documents/45678123-1234-1234-1234-0123456789ab", request.URL.Path)
 				},
 			},
 			{
@@ -378,7 +378,7 @@ func TestDownloader_Download(t *testing.T) {
 					}
 				},
 				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/3a1f0c11-5b7e-4c2a-9d11-0a1b2c3d4e03", request.URL.Path)
+					assert.Equal(t, "/platform/document/v1/documents/56781234-1234-1234-1234-0123456789ab", request.URL.Path)
 				},
 			},
 		}
