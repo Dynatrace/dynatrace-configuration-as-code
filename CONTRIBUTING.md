@@ -17,7 +17,6 @@ Please follow the guidelines below to ensure a smooth contribution process.
   - [Test Mocks](#test-mocks)
   - [Formatting](#formatting)
 - [Pre-Commit Hook](#pre-commit-hook)
-- [A note on Dynatrace APIs](#a-note-on-dynatrace-apis)
 
 ## What to contribute
 
@@ -35,7 +34,7 @@ This allows being respectful of the time of community contributors.
 
 The repo follows a relatively standard branching & PR workflow.
 
-Branches naming follows the `feature/{Issue}/{description}` or `bugfix/{Issue}/{description}` pattern. \
+Branch names follow the `feature/{description}` or `bugfix/{description}` pattern \
 Branches are rebased, and only fast-forward merges to main are permitted. \
 No merge commits.
 
@@ -126,7 +125,7 @@ go generate ./...
 
 # Execute all tests
 go test -tags=unit -v -race ./...
-```ª
+```
 
 Note: The `go generate ./...` command must only be executed if the source files changed, not on every test run.
 
@@ -190,11 +189,3 @@ To format all files, you can use the Make target `make format`.
 
 Before committing changes, please make sure you've added the `pre-commit` hook from the hooks folder.
 On Unix, you can use the `setup-git-hooks.sh` to symlink that file into your `.git/hooks` folder.
-
-## A note on Dynatrace APIs
-
-Some APIs this tool uses are 'Earlier Adopter' APIs. They may change, and we can't do anything but deal with that when it happens.
-
-If you [add a new API](./New_API.md), please mark it correctly if it should be an 'Early  Adopter' API.
-
-If you see that an API has been moved to a final release, please remove the respective comment.
