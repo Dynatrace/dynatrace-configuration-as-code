@@ -28,12 +28,16 @@ const (
 	SegmentID               TypeID = "segment"
 	ServiceLevelObjectiveID TypeID = "slo-v2"
 	CredentialVaultID       TypeID = "credential-vault-v2" //nolint:gosec
+	SyntheticMonitorID      TypeID = "synthetic-monitor-v2"
+	SyntheticLocationID     TypeID = "synthetic-location-v2"
 )
 
 var ConfigsIdentifiedByName = map[string]bool{
 	// The credential vault API doesn't support externalIDs.
 	// Therefore, we go with the name, which is actually not unique but aligned with V1
 	string(CredentialVaultID): true,
+	// Synthetic locations don't support externalIDs.
+	string(SyntheticLocationID): true,
 }
 
 var _ Type = SettingsType{}
@@ -215,4 +219,16 @@ type CredentialVault struct{}
 
 func (CredentialVault) ID() TypeID {
 	return CredentialVaultID
+}
+
+type SyntheticMonitor struct{}
+
+func (SyntheticMonitor) ID() TypeID {
+	return SyntheticMonitorID
+}
+
+type SyntheticLocation struct{}
+
+func (SyntheticLocation) ID() TypeID {
+	return SyntheticLocationID
 }

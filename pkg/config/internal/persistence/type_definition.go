@@ -33,6 +33,8 @@ const (
 	SegmentType               = "segment"
 	ServiceLevelObjectiveType = "slo-v2"
 	CredentialVaultType       = "credential-vault-v2" //nolint:gosec
+	SyntheticMonitorV2Type    = "synthetic-monitor-v2"
+	SyntheticLocationV2Type   = "synthetic-location-v2"
 )
 
 type TypeDefinition struct {
@@ -91,6 +93,16 @@ func (c *TypeDefinition) UnmarshalYAML(unmarshal func(any) error) error {
 				return fmt.Errorf("unknown config-type %q", str)
 			}
 			c.Type = config.CredentialVault{}
+		case SyntheticMonitorV2Type:
+			if !featureflags.SyntheticV2.Enabled() {
+				return fmt.Errorf("unknown config-type %q", str)
+			}
+			c.Type = config.SyntheticMonitor{}
+		case SyntheticLocationV2Type:
+			if !featureflags.SyntheticV2.Enabled() {
+				return fmt.Errorf("unknown config-type %q", str)
+			}
+			c.Type = config.SyntheticLocation{}
 		default:
 			c.Type = config.ClassicApiType{Api: str}
 		}
@@ -265,6 +277,10 @@ func (c *TypeDefinition) GetApiType() string {
 		return string(t.ID())
 	case config.CredentialVault:
 		return string(t.ID())
+	case config.SyntheticMonitor:
+		return string(t.ID())
+	case config.SyntheticLocation:
+		return string(t.ID())
 	}
 
 	return ""
@@ -329,6 +345,12 @@ func (c TypeDefinition) MarshalYAML() (any, error) {
 
 	case config.ServiceLevelObjective:
 		return ServiceLevelObjectiveType, nil
+
+	case config.SyntheticMonitor:
+		return SyntheticMonitorV2Type, nil
+
+	case config.SyntheticLocation:
+		return SyntheticLocationV2Type, nil
 	}
 	// credential vault is excluded here because download isn't supported
 

@@ -17,12 +17,15 @@
 package deploy
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/coordinate"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/template"
@@ -206,6 +209,61 @@ func Test_checkEnvironments(t *testing.T) {
 			})
 		assert.ErrorContains(t, err, "environment \"env1\" is not configured to access platform")
 	})
+}
+
+func Test_checkEnvironments_ClassicAlternativeHint(t *testing.T) {
+	envID := "env1"
+	projectID := "project1"
+	envWithoutPlatform := manifest.EnvironmentDefinitionsByName{envID: {Name: envID}}
+
+	tests := []struct {
+		name        string
+		configType  config.Type
+		classicType string
+	}{
+		{name: "synthetic monitor v2", configType: config.SyntheticMonitor{}, classicType: api.SyntheticMonitor},
+		{name: "synthetic location v2", configType: config.SyntheticLocation{}, classicType: api.SyntheticLocation},
+		{name: "credential vault v2", configType: config.CredentialVault{}, classicType: api.CredentialVault},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name+" without platform credentials points to the classic type", func(t *testing.T) {
+			typeID := string(tt.configType.ID())
+			// two configs of the same type must only produce a single hint
+			configs := []config.Config{
+				createConfigForTest("cfg-1", projectID, tt.configType),
+				createConfigForTest("cfg-2", projectID, tt.configType),
+			}
+			projects := []project.Project{{
+				Id:      projectID,
+				Configs: project.ConfigsPerTypePerEnvironments{envID: project.ConfigsPerType{typeID: configs}},
+			}}
+
+			err := validateProjectsWithEnvironments(t.Context(), projects, envWithoutPlatform)
+
+			assert.ErrorContains(t, err, `environment "env1" is not configured to access platform`)
+			assert.ErrorContains(t, err, fmt.Sprintf(`Type %q isn't supported on Dynatrace Managed, use "api: %s" instead`, typeID, tt.classicType))
+			assert.Equal(t, 1, strings.Count(err.Error(), "Dynatrace Managed"))
+		})
+	}
+}
+
+func Test_collectClassicAlternativeErrors_IgnoresTypesWithoutClassicAlternative(t *testing.T) {
+	coordinates := []coordinate.Coordinate{{Project: "p", Type: string(config.ServiceLevelObjectiveID), ConfigId: "slo"}}
+
+	assert.Empty(t, collectClassicAlternativeErrors("env1", coordinates))
+}
+
+func createConfigForTest(configId, project string, configType config.Type) config.Config {
+	return config.Config{
+		Template: template.NewInMemoryTemplate("a.json", ""),
+		Coordinate: coordinate.Coordinate{
+			Project:  project,
+			Type:     string(configType.ID()),
+			ConfigId: configId,
+		},
+		Type: configType,
+	}
 }
 
 func createSLOConfigForTest(configId, project string) config.Config {
