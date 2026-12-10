@@ -25,6 +25,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/automation"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/documents"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/synthetic"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client/dtclient"
 )
 
@@ -37,6 +38,8 @@ var DummyClientSet = ClientSet{
 	SegmentClient:               &DummySegmentClient{},
 	ServiceLevelObjectiveClient: &DummyServiceLevelObjectClient{},
 	CredentialVaultClient:       &DummyCredentialVaultClient{},
+	SyntheticMonitorClient:      &DummySyntheticMonitorClient{},
+	SyntheticLocationClient:     &DummySyntheticLocationClient{},
 }
 
 var _ AutomationClient = (*DummyAutomationClient)(nil)
@@ -211,4 +214,52 @@ func (c *DummyCredentialVaultClient) Create(_ context.Context, _ []byte) (api.Re
 
 func (c *DummyCredentialVaultClient) Delete(_ context.Context, _ string) (api.Response, error) {
 	return api.Response{}, nil
+}
+
+var _ SyntheticMonitorClient = (*DummySyntheticMonitorClient)(nil)
+
+type DummySyntheticMonitorClient struct{}
+
+func (c *DummySyntheticMonitorClient) ListMonitors(_ context.Context, _ synthetic.ListMonitorsOptions) (api.ListResponse, error) {
+	return api.ListResponse{}, nil
+}
+
+func (c *DummySyntheticMonitorClient) GetMonitor(_ context.Context, _ string) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummySyntheticMonitorClient) CreateMonitor(_ context.Context, _ []byte) (api.Response, error) {
+	return api.Response{Data: []byte(`{}`)}, nil
+}
+
+func (c *DummySyntheticMonitorClient) UpdateMonitor(_ context.Context, _ string, _ []byte) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummySyntheticMonitorClient) DeleteMonitor(_ context.Context, _ string) error {
+	return nil
+}
+
+var _ SyntheticLocationClient = (*DummySyntheticLocationClient)(nil)
+
+type DummySyntheticLocationClient struct{}
+
+func (c *DummySyntheticLocationClient) ListLocations(_ context.Context, _ synthetic.ListLocationsOptions) (api.ListResponse, error) {
+	return api.ListResponse{}, nil
+}
+
+func (c *DummySyntheticLocationClient) GetLocation(_ context.Context, _ string) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummySyntheticLocationClient) CreateLocation(_ context.Context, _ []byte) (api.Response, error) {
+	return api.Response{Data: []byte(`{}`)}, nil
+}
+
+func (c *DummySyntheticLocationClient) UpdateLocation(_ context.Context, _ string, _ []byte) (api.Response, error) {
+	return api.Response{}, nil
+}
+
+func (c *DummySyntheticLocationClient) DeleteLocation(_ context.Context, _ string) error {
+	return nil
 }

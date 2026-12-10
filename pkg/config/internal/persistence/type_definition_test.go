@@ -77,6 +77,35 @@ func TestTypeDefinition_UnmarshalYAML_CredentialVaultShorthand(t *testing.T) {
 	})
 }
 
+func TestTypeDefinition_UnmarshalYAML_SyntheticV2Shorthand(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected config.Type
+	}{
+		{input: SyntheticMonitorV2Type, expected: config.SyntheticMonitor{}},
+		{input: SyntheticLocationV2Type, expected: config.SyntheticLocation{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input+" with feature flag enabled", func(t *testing.T) {
+			t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
+
+			td, err := unmarshalTypeDefinition(t, tt.input)
+
+			require.NoError(t, err)
+			assert.Equal(t, TypeDefinition{Type: tt.expected}, td)
+		})
+
+		t.Run(tt.input+" with feature flag disabled", func(t *testing.T) {
+			t.Setenv(featureflags.SyntheticV2.EnvName(), "false")
+
+			_, err := unmarshalTypeDefinition(t, tt.input)
+
+			assert.ErrorContains(t, err, `unknown config-type "`+tt.input+`"`)
+		})
+	}
+}
+
 func TestTypeDefinition_UnmarshalYAML_Api(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -275,6 +304,8 @@ func TestTypeDefinition_GetApiType(t *testing.T) {
 		{name: "segment", typ: config.Segment{}, expected: string(config.SegmentID)},
 		{name: "slo-v2", typ: config.ServiceLevelObjective{}, expected: string(config.ServiceLevelObjectiveID)},
 		{name: "credential vault", typ: config.CredentialVault{}, expected: string(config.CredentialVaultID)},
+		{name: "synthetic monitor v2", typ: config.SyntheticMonitor{}, expected: string(config.SyntheticMonitorID)},
+		{name: "synthetic location v2", typ: config.SyntheticLocation{}, expected: string(config.SyntheticLocationID)},
 		{name: "unhandled type", typ: nil, expected: ""},
 	}
 
@@ -334,6 +365,8 @@ func TestTypeDefinition_MarshalYAML(t *testing.T) {
 		{name: "bucket", definition: TypeDefinition{Type: config.BucketType{}}, expected: BucketType},
 		{name: "segment", definition: TypeDefinition{Type: config.Segment{}}, expected: SegmentType},
 		{name: "slo-v2", definition: TypeDefinition{Type: config.ServiceLevelObjective{}}, expected: ServiceLevelObjectiveType},
+		{name: "synthetic-monitor-v2", definition: TypeDefinition{Type: config.SyntheticMonitor{}}, expected: SyntheticMonitorV2Type},
+		{name: "synthetic-location-v2", definition: TypeDefinition{Type: config.SyntheticLocation{}}, expected: SyntheticLocationV2Type},
 	}
 
 	for _, tt := range tests {
@@ -378,10 +411,13 @@ func TestTypeDefinition_MarshalUnmarshalRoundTrip(t *testing.T) {
 		{name: "bucket", definition: TypeDefinition{Type: config.BucketType{}}},
 		{name: "segment", definition: TypeDefinition{Type: config.Segment{}}},
 		{name: "slo-v2", definition: TypeDefinition{Type: config.ServiceLevelObjective{}}},
+		{name: "synthetic-monitor-v2", definition: TypeDefinition{Type: config.SyntheticMonitor{}}},
+		{name: "synthetic-location-v2", definition: TypeDefinition{Type: config.SyntheticLocation{}}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
 			out, err := yaml.Marshal(tt.definition)
 			require.NoError(t, err)
 

@@ -34,6 +34,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/buckets"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/documents"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/synthetic"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/cmd/monaco/supportarchive"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/environment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/trafficlogs"
@@ -197,6 +198,22 @@ type CredentialVaultClient interface {
 	Delete(ctx context.Context, id string) (libAPI.Response, error)
 }
 
+type SyntheticMonitorClient interface {
+	ListMonitors(ctx context.Context, opts synthetic.ListMonitorsOptions) (libAPI.ListResponse, error)
+	GetMonitor(ctx context.Context, id string) (libAPI.Response, error)
+	CreateMonitor(ctx context.Context, body []byte) (libAPI.Response, error)
+	UpdateMonitor(ctx context.Context, id string, body []byte) (libAPI.Response, error)
+	DeleteMonitor(ctx context.Context, id string) error
+}
+
+type SyntheticLocationClient interface {
+	ListLocations(ctx context.Context, opts synthetic.ListLocationsOptions) (libAPI.ListResponse, error)
+	GetLocation(ctx context.Context, id string) (libAPI.Response, error)
+	CreateLocation(ctx context.Context, body []byte) (libAPI.Response, error)
+	UpdateLocation(ctx context.Context, id string, body []byte) (libAPI.Response, error)
+	DeleteLocation(ctx context.Context, id string) error
+}
+
 var DefaultMonacoUserAgent = "Dynatrace Monitoring as Code/" + version.MonitoringAsCode + " " + (runtime.GOOS + " " + runtime.GOARCH)
 
 var DefaultRetryOptions = rest.RetryOptions{MaxRetries: 10, DelayAfterRetry: time.Second, ShouldRetryFunc: rest.RetryIfTooManyRequestsOrServiceUnavailable}
@@ -213,6 +230,8 @@ type ClientSet struct {
 	SegmentClient               SegmentClient
 	ServiceLevelObjectiveClient ServiceLevelObjectiveClient
 	CredentialVaultClient       CredentialVaultClient
+	SyntheticMonitorClient      SyntheticMonitorClient
+	SyntheticLocationClient     SyntheticLocationClient
 }
 
 type ClientOptions struct {
@@ -264,6 +283,8 @@ func CreateClientSetWithOptions(ctx context.Context, url string, auth manifest.A
 		segmentClient               SegmentClient
 		serviceLevelObjectiveClient ServiceLevelObjectiveClient
 		credentialVaultClient       CredentialVaultClient
+		syntheticMonitorClient      SyntheticMonitorClient
+		syntheticLocationClient     SyntheticLocationClient
 		err                         error
 	)
 	if err = validateURL(ctx, url); err != nil {
@@ -342,6 +363,13 @@ func CreateClientSetWithOptions(ctx context.Context, url string, auth manifest.A
 			return nil, err
 		}
 
+		syntheticClient, err := cFactory.SyntheticClient(ctx)
+		if err != nil {
+			return nil, err
+		}
+		syntheticMonitorClient = syntheticClient
+		syntheticLocationClient = syntheticClient
+
 		settingsClient, err = dtclient.NewPlatformSettingsClient(client, dtclient.WithCachingDisabled(opts.CachingDisabled))
 		if err != nil {
 			return nil, err
@@ -384,5 +412,7 @@ func CreateClientSetWithOptions(ctx context.Context, url string, auth manifest.A
 		SegmentClient:               segmentClient,
 		ServiceLevelObjectiveClient: serviceLevelObjectiveClient,
 		CredentialVaultClient:       credentialVaultClient,
+		SyntheticMonitorClient:      syntheticMonitorClient,
+		SyntheticLocationClient:     syntheticLocationClient,
 	}, nil
 }

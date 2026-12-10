@@ -32,9 +32,11 @@ const (
 	// Introduced: v2.23.0
 	SanitizeBucketNames FeatureFlag = "MONACO_SANITIZE_BUCKET_NAMES"
 	// PlatformToken toggles whether the use of platform tokens is enabled or not (deploy, download, read manifest, etc.)
-	PlatformToken FeatureFlag = "MONACO_FEAT_ENABLE_PLATFORM_TOKENS"
+	PlatformToken FeatureFlag = "MONACO_FEAT_ENABLE_PLATFORM_TOKENS" //nolint:gosec
 	// CredentialVaultV2 toggles whether credential-vault-v2 configurations are deployed and / or deleted.
-	CredentialVaultV2 FeatureFlag = "MONACO_FEAT_CREDENTIAL_VAULT_V2"
+	CredentialVaultV2 FeatureFlag = "MONACO_FEAT_CREDENTIAL_VAULT_V2" //nolint:gosec
+	// SyntheticV2 toggles whether synthetic-monitor-v2 and synthetic-location-v2 configurations are supported.
+	SyntheticV2 FeatureFlag = "MONACO_FEAT_SYNTHETIC_V2"
 )
 
 // temporaryDefaultValues defines temporary feature flags and their default values.
@@ -47,4 +49,5 @@ var temporaryDefaultValues = map[FeatureFlag]defaultValue{
 	SanitizeBucketNames:                true,
 	PlatformToken:                      true,
 	CredentialVaultV2:                  false,
+	SyntheticV2:                        false,
 }

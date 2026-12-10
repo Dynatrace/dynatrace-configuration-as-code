@@ -1568,6 +1568,108 @@ configs:
 			wantErrorsContain: []string{"missing parameter `name`"},
 		},
 		{
+			name:             "Synthetic monitor v2 config with FF on",
+			envVars:          map[string]string{featureflags.SyntheticV2.EnvName(): "true"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: monitor-config-id
+  config:
+    template: 'profile.json'
+  type: synthetic-monitor-v2
+`,
+			wantConfigs: []config.Config{
+				{
+					Coordinate: coordinate.Coordinate{
+						Project:  "project",
+						Type:     "synthetic-monitor-v2",
+						ConfigId: "monitor-config-id",
+					},
+					Type:        config.SyntheticMonitor{},
+					Template:    template.NewInMemoryTemplate("profile.json", "{}"),
+					Parameters:  config.Parameters{},
+					Skip:        false,
+					Environment: "env name",
+					Group:       "default",
+				},
+			},
+		},
+		{
+			name:             "Synthetic monitor v2 config with FF off",
+			envVars:          map[string]string{featureflags.SyntheticV2.EnvName(): "false"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: monitor-config-id
+  config:
+    template: 'profile.json'
+  type: synthetic-monitor-v2
+`,
+			wantErrorsContain: []string{"unknown config-type \"synthetic-monitor-v2\""},
+		},
+		{
+			name:             "Synthetic location v2 config with FF on",
+			envVars:          map[string]string{featureflags.SyntheticV2.EnvName(): "true"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: location-config-id
+  config:
+    name: 'My location'
+    template: 'profile.json'
+  type: synthetic-location-v2
+`,
+			wantConfigs: []config.Config{
+				{
+					Coordinate: coordinate.Coordinate{
+						Project:  "project",
+						Type:     "synthetic-location-v2",
+						ConfigId: "location-config-id",
+					},
+					Type:     config.SyntheticLocation{},
+					Template: template.NewInMemoryTemplate("profile.json", "{}"),
+					Parameters: config.Parameters{
+						"name": &value.ValueParameter{Value: "My location"},
+					},
+					Skip:        false,
+					Environment: "env name",
+					Group:       "default",
+				},
+			},
+		},
+		{
+			name:             "Synthetic location v2 config with FF off",
+			envVars:          map[string]string{featureflags.SyntheticV2.EnvName(): "false"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: location-config-id
+  config:
+    name: 'My location'
+    template: 'profile.json'
+  type: synthetic-location-v2
+`,
+			wantErrorsContain: []string{"unknown config-type \"synthetic-location-v2\""},
+		},
+		{
+			name:             "Synthetic location v2 config without name",
+			envVars:          map[string]string{featureflags.SyntheticV2.EnvName(): "true"},
+			filePathArgument: "test-file.yaml",
+			filePathOnDisk:   "test-file.yaml",
+			fileContentOnDisk: `
+configs:
+- id: location-config-id
+  config:
+    template: 'profile.json'
+  type: synthetic-location-v2
+`,
+			wantErrorsContain: []string{"missing parameter `name`"},
+		},
+		{
 			name:             "API without scope",
 			filePathArgument: "test-file.yaml",
 			filePathOnDisk:   "test-file.yaml",

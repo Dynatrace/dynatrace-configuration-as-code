@@ -60,3 +60,17 @@ func TestCommand_WritesAllEmbeddedSchemas(t *testing.T) {
 		})
 	}
 }
+
+func TestCommand_ConfigSchemaContainsSyntheticV2Types(t *testing.T) {
+	outputFolder := filepath.Join(t.TempDir(), "schemas-output")
+
+	cmd := Command(afero.NewOsFs())
+	cmd.SetArgs([]string{"--output-folder", outputFolder})
+	require.NoError(t, cmd.Execute())
+
+	written, err := os.ReadFile(filepath.Join(outputFolder, "monaco-config.schema.json"))
+	require.NoError(t, err)
+
+	assert.Contains(t, string(written), "synthetic-monitor-v2")
+	assert.Contains(t, string(written), "synthetic-location-v2")
+}

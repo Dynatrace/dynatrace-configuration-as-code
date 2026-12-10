@@ -184,7 +184,8 @@ func collectPlatformCoordinates(cfgPerType project.ConfigsPerType) []coordinate.
 
 func configRequiresPlatform(c config.Config) bool {
 	switch c.Type.(type) {
-	case config.AutomationType, config.BucketType, config.DocumentType, config.Segment, config.ServiceLevelObjective, config.CredentialVault:
+	case config.AutomationType, config.BucketType, config.DocumentType, config.Segment, config.ServiceLevelObjective, config.CredentialVault,
+		config.SyntheticMonitor, config.SyntheticLocation:
 		return true
 	default:
 		return false
@@ -210,7 +211,29 @@ func collectRequiresPlatformErrors(platformCoordinatesPerEnvironment Coordinates
 		if len(coordinates) > 0 {
 			exampleCoordinate := coordinates[0]
 			errs = append(errs, fmt.Errorf("environment %q is not configured to access platform, but at least one configuration (e.g. %q) requires it", envName, exampleCoordinate))
+			errs = append(errs, collectClassicAlternativeErrors(envName, coordinates)...)
 		}
+	}
+	return errs
+}
+
+var classicAlternativesOfPlatformTypes = map[string]string{
+	string(config.SyntheticMonitorID):  api.SyntheticMonitor,
+	string(config.SyntheticLocationID): api.SyntheticLocation,
+	string(config.CredentialVaultID):   api.CredentialVault,
+}
+
+// collectClassicAlternativeErrors returns one error per platform type that has a classic API alternative, pointing Dynatrace Managed users to it.
+func collectClassicAlternativeErrors(envName string, coordinates []coordinate.Coordinate) []error {
+	var errs []error
+	reportedTypes := map[string]struct{}{}
+	for _, c := range coordinates {
+		classicAPI, hasClassicAlternative := classicAlternativesOfPlatformTypes[c.Type]
+		if _, reported := reportedTypes[c.Type]; !hasClassicAlternative || reported {
+			continue
+		}
+		reportedTypes[c.Type] = struct{}{}
+		errs = append(errs, fmt.Errorf("configuration %q requires platform credentials for environment %q. Type %q isn't supported on Dynatrace Managed, use \"api: %s\" instead", c, envName, c.Type, classicAPI))
 	}
 	return errs
 }
