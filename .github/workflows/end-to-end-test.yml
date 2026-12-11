@@ -8,7 +8,7 @@ on:
     branches: [ main ]
   schedule:
   - cron: '0 0 * * *' # nightly build ensure E2E tests run daily and catch any breaking API changes
-  pull_request_target:
+  pull_request:
     types: [ labeled ]
 
 defaults:
@@ -16,35 +16,12 @@ defaults:
     shell: bash
 
 jobs:
-  setup:
-    name: Setup variables
-    if: github.repository == 'Dynatrace/dynatrace-configuration-as-code'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      sha: ${{ steps.write.outputs.sha }} # sha contains the correct sha for followup jobs to use
-
-    steps:
-    - name: Fetch base repo sha
-      if: github.event.action == 'labeled' && (github.event.label.name == 'run-e2e-test' ||  github.event.label.name == 'run-iam-test')
-      run: echo "sha=${{ github.event.pull_request.head.sha }}" >> $GITHUB_ENV
-
-    - name: Fetch event sha
-      if: github.event.action != 'labeled'
-      run: echo "sha=$GITHUB_SHA" >> $GITHUB_ENV
-
-    - id: write
-      name: Store sha
-      run: echo "sha=$sha" >> $GITHUB_OUTPUT
-
-
+  # Jobs check github.repository to skip runs in forks, which lack the E2E secrets.
   release-binaries:
     name:  🏁 Build release binaries
-    needs: [setup]
     if: |
-      github.event.action != 'labeled'
-      || (github.event.label.name == 'run-e2e-test' && github.event.pull_request.author_association == 'CONTRIBUTOR')
+      github.repository == 'Dynatrace/dynatrace-configuration-as-code'
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-test')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,8 +29,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-      with:
-        ref: ${{needs.setup.outputs.sha}}
 
     - name: Set up Go 1.x
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 #v7.1.0
@@ -67,9 +42,8 @@ jobs:
   integration-test:
     name: 🌎 Integration tests
     if: |
-      github.event.action != 'labeled'
-      || (github.event.label.name == 'run-e2e-test' && github.event.pull_request.author_association == 'CONTRIBUTOR')
-    needs: [setup]
+      github.repository == 'Dynatrace/dynatrace-configuration-as-code'
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-test')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -78,8 +52,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-      with:
-        ref: ${{needs.setup.outputs.sha}}
 
     - name: Set up Go 1.x
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 #v7.1.0
@@ -102,7 +74,7 @@ jobs:
         PLATFORM_TOKEN_ADMIN: ${{ secrets.PLATFORM_TOKEN_ADMIN }} # different user with settings:objects:admin
 
     - name: Upload error
-      if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request_target'
+      if: failure() && github.ref == 'refs/heads/main'
       uses: ./.github/actions/send-error-event
       with:
         test_type: "integration"
@@ -118,10 +90,9 @@ jobs:
 
   download-restore-test:
     name: 📥/📤 Download-restore-test
-    needs: [setup]
     if: |
-      github.event.action != 'labeled'
-      || (github.event.label.name == 'run-e2e-test' && github.event.pull_request.author_association == 'CONTRIBUTOR')
+      github.repository == 'Dynatrace/dynatrace-configuration-as-code'
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-test')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -130,8 +101,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-      with:
-        ref: ${{needs.setup.outputs.sha}}
 
     - name: Set up Go 1.x
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 #v7.1.0
@@ -160,7 +129,7 @@ jobs:
         path: test-result-*.xml
 
     - name: Upload error
-      if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request_target'
+      if: failure() && github.ref == 'refs/heads/main'
       uses: ./.github/actions/send-error-event
       with:
         test_type: "download-restore"
@@ -170,9 +139,8 @@ jobs:
   account-management-test:
     name: 🗂️ Account Management E2E tests
     if: |
-      github.event.action != 'labeled'
-      || (github.event.label.name == 'run-iam-test' && github.event.pull_request.author_association == 'CONTRIBUTOR')
-    needs: [setup]
+      github.repository == 'Dynatrace/dynatrace-configuration-as-code'
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-iam-test')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -181,8 +149,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-        with:
-          ref: ${{needs.setup.outputs.sha}}
 
       - name: Set up Go 1.x
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 #v7.1.0
@@ -213,7 +179,7 @@ jobs:
           path: test-result-*.xml
 
       - name: Upload error
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request_target'
+        if: failure() && github.ref == 'refs/heads/main'
         uses: ./.github/actions/send-error-event
         with:
           test_type: "account-management"
@@ -222,10 +188,9 @@ jobs:
 
   windows-unit-tests:
     name: 🪟 Windows tests
-    needs: [ setup ]
     if: |
-      github.event.action != 'labeled'
-      || (github.event.label.name == 'run-e2e-test' && github.event.pull_request.author_association == 'CONTRIBUTOR')
+      github.repository == 'Dynatrace/dynatrace-configuration-as-code'
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-test')
     runs-on: windows-latest
     permissions:
       contents: read
@@ -234,8 +199,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-      with:
-        ref: ${{needs.setup.outputs.sha}}
 
     - name: Set up Go 1.x
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 #v7.1.0
@@ -254,8 +217,7 @@ jobs:
 
   nightly-run:
     name: 🌜 Nightly test & 🧹 Cleanup
-    needs: [setup] # It does not need it strictly, but we filter based on the repository in the setup step
-    if: github.event_name == 'schedule'
+    if: github.repository == 'Dynatrace/dynatrace-configuration-as-code' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -305,7 +267,7 @@ jobs:
         path: test-result-*.xml
 
     - name: Upload error
-      if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request_target'
+      if: failure() && github.ref == 'refs/heads/main'
       uses: ./.github/actions/send-error-event
       with:
         test_type: "nightly"
