@@ -79,7 +79,7 @@ func (d DeployAPI) upsert(ctx context.Context, c *config.Config, externalID stri
 	}
 
 	//Strategy 2 is to try to find a match with name and update it
-	matchID, err := d.findIDByExternalID(ctx, externalID)
+	matchID, err := findMonitorIDByExternalID(ctx, d.source, externalID)
 	if err != nil {
 		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to find synthetic monitor with externalId %q", externalID)).WithError(err)
 	}
@@ -106,40 +106,6 @@ func (d DeployAPI) updateIfExists(ctx context.Context, id string, payload []byte
 		return false, nil
 	}
 	return err == nil, err
-}
-
-// findIDByExternalID returns an empty id if no monitor with the given externalID exists.
-func (d DeployAPI) findIDByExternalID(ctx context.Context, externalID string) (string, error) {
-	resp, err := d.source.ListMonitors(ctx, synthetic.ListMonitorsOptions{MonitorSelector: fmt.Sprintf("externalId(%s)", externalID)})
-	if err != nil {
-		return "", err
-	}
-
-	ids, err := extractIDs(resp.Objects)
-	if err != nil {
-		return "", err
-	}
-
-	switch len(ids) {
-	case 0:
-		return "", nil
-	case 1:
-		return ids[0], nil
-	default:
-		return "", fmt.Errorf("found more than one synthetic monitor with externalId %q; matching IDs: %v", externalID, ids)
-	}
-}
-
-func extractIDs(objects [][]byte) ([]string, error) {
-	ids := make([]string, 0, len(objects))
-	for _, o := range objects {
-		var m monitorResponse
-		if err := json.Unmarshal(o, &m); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal synthetic monitor: %w", err)
-		}
-		ids = append(ids, m.ID)
-	}
-	return ids, nil
 }
 
 func (d DeployAPI) create(ctx context.Context, payload []byte) (string, error) {
