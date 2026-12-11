@@ -1,0 +1,49 @@
+configs:
+- id: location
+  config:
+    name: Monitor Location
+    template: location.json
+  type: synthetic-location-v2
+- id: credential
+  config:
+    name: Monitor Credential
+    template: credential.json
+  type: credential-vault-v2
+- id: application
+  config:
+    name: Monitor Application
+    template: application.json
+  type:
+    api: application-web
+- id: http-monitor
+  config:
+    name: HTTP Monitor
+    parameters:
+      location_id:
+        type: reference
+        configType: synthetic-location-v2
+        configId: location
+        property: id
+      credential_id:
+        type: reference
+        configType: credential-vault-v2
+        configId: credential
+        property: id
+      application_id:
+        type: reference
+        configType: application-web
+        configId: application
+        property: id
+    template: http-monitor.json
+  type: synthetic-monitor-v2
+- id: network-monitor
+  config:
+    name: Network Monitor
+    parameters:
+      location_id:
+        type: reference
+        configType: synthetic-location-v2
+        configId: location
+        property: id
+    template: network-monitor.json
+  type: synthetic-monitor-v2

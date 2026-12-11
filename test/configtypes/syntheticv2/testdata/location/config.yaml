@@ -1,0 +1,6 @@
+configs:
+- id: location
+  config:
+    name: Private Location
+    template: location.json
+  type: synthetic-location-v2
