@@ -444,21 +444,37 @@ func (d *ConfigClient) callWithRetryOnKnowTimingIssue(ctx context.Context, restC
 			MaxRetries:      new(rs.MaxRetries - 1), // one call was already done
 		})
 		if err != nil {
-			return coreapi.Response{}, withCredentialVaultDeprecationHint(theApi, err)
+			return coreapi.Response{}, withDeprecationHint(theApi, err)
 		}
 		resp, err = coreapi.NewResponseFromHTTPResponse(httpResp)
 	}
 
-	return resp, withCredentialVaultDeprecationHint(theApi, err)
+	return resp, withDeprecationHint(theApi, err)
 }
 
-// withCredentialVaultDeprecationHint wraps a non-DELETE 404 of "api: credential-vault" with a hint to migrate to the new config type.
-func withCredentialVaultDeprecationHint(theApi api.API, err error) error {
-	apiError := coreapi.APIError{}
-	if !featureflags.CredentialVaultV2.Enabled() || theApi.ID != api.CredentialVault || !errors.As(err, &apiError) || apiError.StatusCode != http.StatusNotFound || apiError.Request.Method == http.MethodDelete {
+type platformReplacement struct {
+	featureFlag featureflags.FeatureFlag
+	typeID      config.TypeID
+}
+
+var platformReplacementsOfClassicAPIs = map[string]platformReplacement{
+	api.CredentialVault:   {featureflags.CredentialVaultV2, config.CredentialVaultID},
+	api.SyntheticMonitor:  {featureflags.SyntheticV2, config.SyntheticMonitorID},
+	api.SyntheticLocation: {featureflags.SyntheticV2, config.SyntheticLocationID},
+}
+
+// withDeprecationHint wraps a non-DELETE 404 of a classic API that has a platform replacement with a hint to migrate to the new config type.
+func withDeprecationHint(theApi api.API, err error) error {
+	replacement, ok := platformReplacementsOfClassicAPIs[theApi.ID]
+	if !ok || !replacement.featureFlag.Enabled() || !isNonDeleteNotFound(err) {
 		return err
 	}
-	return fmt.Errorf(`the "api: %s" config is deprecated. Consider migrating to "type: %s". %w`, api.CredentialVault, config.CredentialVaultID, err)
+	return fmt.Errorf(`the "api: %s" config is deprecated. Consider migrating to "type: %s". %w`, theApi.ID, replacement.typeID, err)
+}
+
+func isNonDeleteNotFound(err error) bool {
+	apiError := coreapi.APIError{}
+	return errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound && apiError.Request.Method != http.MethodDelete
 }
 
 func isFailureDetectionParameterSetsAPIError(targetAPI api.API, resp *http.Response) bool {
