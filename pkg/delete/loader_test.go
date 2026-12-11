@@ -558,6 +558,80 @@ func TestLoad_CredentialVaultEntry(t *testing.T) {
 	})
 }
 
+func TestLoad_SyntheticV2Entries(t *testing.T) {
+	t.Run("location identified via 'name'", func(t *testing.T) {
+		fileContent := []byte(`delete:
+- type: synthetic-location-v2
+  name: my-location
+`)
+		want := delete.DeleteEntries{
+			"synthetic-location-v2": {{
+				Type:       "synthetic-location-v2",
+				Identifier: "my-location",
+			}}}
+		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
+		require.NoError(t, err)
+		require.Equal(t, want, actual)
+	})
+
+	t.Run("location identified via 'objectId'", func(t *testing.T) {
+		fileContent := []byte(`delete:
+- type: synthetic-location-v2
+  objectId: origin-object-ID
+`)
+		want := delete.DeleteEntries{
+			"synthetic-location-v2": {{
+				Type:           "synthetic-location-v2",
+				OriginObjectId: "origin-object-ID",
+			}}}
+		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
+		require.NoError(t, err)
+		require.Equal(t, want, actual)
+	})
+
+	t.Run("location with 'project' and 'id' is rejected", func(t *testing.T) {
+		fileContent := []byte(`delete:
+- type: synthetic-location-v2
+  project: my-project
+  id: my-location
+`)
+		_, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
+		assert.Error(t, err)
+	})
+
+	t.Run("monitor identified via coordinate", func(t *testing.T) {
+		fileContent := []byte(`delete:
+- type: synthetic-monitor-v2
+  project: my-project
+  id: my-monitor
+`)
+		want := delete.DeleteEntries{
+			"synthetic-monitor-v2": {{
+				Project:    "my-project",
+				Type:       "synthetic-monitor-v2",
+				Identifier: "my-monitor",
+			}}}
+		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
+		require.NoError(t, err)
+		require.Equal(t, want, actual)
+	})
+
+	t.Run("monitor identified via 'objectId'", func(t *testing.T) {
+		fileContent := []byte(`delete:
+- type: synthetic-monitor-v2
+  objectId: origin-object-ID
+`)
+		want := delete.DeleteEntries{
+			"synthetic-monitor-v2": {{
+				Type:           "synthetic-monitor-v2",
+				OriginObjectId: "origin-object-ID",
+			}}}
+		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
+		require.NoError(t, err)
+		require.Equal(t, want, actual)
+	})
+}
+
 func TestLoad_CredentialVaultEntry_Errors(t *testing.T) {
 	invalidEntries := []struct {
 		name    string
