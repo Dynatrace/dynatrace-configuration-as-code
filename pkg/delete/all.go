@@ -32,6 +32,8 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/segment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/settings"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/slo"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
 )
 
 type Purger interface {
@@ -61,6 +63,12 @@ func All(ctx context.Context, clients client.ClientSet, apis api.APIs) error {
 	}
 	if featureflags.CredentialVaultV2.Enabled() {
 		candidates = append(candidates, candidate{"credential-vault-v2", clients.CredentialVaultClient != nil, func() Purger { return credentialvault.NewDeleter(clients.CredentialVaultClient) }})
+	}
+	if featureflags.SyntheticV2.Enabled() {
+		candidates = append(candidates,
+			candidate{"synthetic-monitor-v2", clients.SyntheticMonitorClient != nil, func() Purger { return syntheticmonitor.NewDeleter(clients.SyntheticMonitorClient) }},
+			candidate{"synthetic-location-v2", clients.SyntheticLocationClient != nil, func() Purger { return syntheticlocation.NewDeleter(clients.SyntheticLocationClient) }},
+		)
 	}
 
 	purgers := make([]Purger, 0, len(candidates))

@@ -79,6 +79,41 @@ func TestCreatDeleteEntry_CredentialVault_Errors(t *testing.T) {
 	}
 }
 
+func TestCreateDeleteEntry_SyntheticLocation_IdentifyByName(t *testing.T) {
+	c := config.Config{
+		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocationID), ConfigId: "location"},
+		Type:       config.SyntheticLocation{},
+		Parameters: config.Parameters{config.NameParameter: value.New("My location")},
+	}
+
+	entry, err := createDeleteEntry(c, api.NewAPIs(), project.Project{})
+	require.NoError(t, err)
+
+	// synthetic locations have no externalId, so they are identified by name
+	assert.Equal(t, persistence.DeleteEntry{
+		Type:       string(config.SyntheticLocationID),
+		ConfigName: "My location",
+	}, entry)
+}
+
+func TestCreateDeleteEntry_SyntheticMonitor_IdentifyByCoordinate(t *testing.T) {
+	c := config.Config{
+		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitorID), ConfigId: "monitor"},
+		Type:       config.SyntheticMonitor{},
+		Parameters: config.Parameters{config.NameParameter: value.New("My monitor")},
+	}
+
+	entry, err := createDeleteEntry(c, api.NewAPIs(), project.Project{})
+	require.NoError(t, err)
+
+	// the coordinate is turned into the externalId when deleting
+	assert.Equal(t, persistence.DeleteEntry{
+		Project:  "project",
+		Type:     string(config.SyntheticMonitorID),
+		ConfigId: "monitor",
+	}, entry)
+}
+
 const testEnv = "env"
 
 const keyUserActionTemplate = `{"name": "{{ .name }}", "domain": "{{ .domain }}", "actionType": "{{ .actionType }}"}`

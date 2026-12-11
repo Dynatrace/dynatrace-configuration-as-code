@@ -45,11 +45,6 @@ func NewDeployAPI(source DeploySource) *DeployAPI {
 	return &DeployAPI{source: source}
 }
 
-type location struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 func (d DeployAPI) Deploy(ctx context.Context, properties parameter.Properties, renderedConfig string, c *config.Config) (entities.ResolvedEntity, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -79,7 +74,7 @@ func (d DeployAPI) upsert(ctx context.Context, c *config.Config, name string, pa
 	}
 
 	//Strategy 2 is to try to find a match with name and update it
-	matchID, err := d.findIDByName(ctx, name)
+	matchID, err := findPrivateLocationIDByName(ctx, d.source, name)
 	if err != nil {
 		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to find synthetic location with name %q", name)).WithError(err)
 	}
@@ -99,33 +94,6 @@ func (d DeployAPI) upsert(ctx context.Context, c *config.Config, name string, pa
 	return id, nil
 }
 
-func (d DeployAPI) findIDByName(ctx context.Context, name string) (string, error) {
-	resp, err := d.source.ListLocations(ctx, synthetic.ListLocationsOptions{Type: "PRIVATE"})
-	if err != nil {
-		return "", err
-	}
-
-	var found []location
-	for _, o := range resp.Objects {
-		var l location
-		if err := json.Unmarshal(o, &l); err != nil {
-			return "", fmt.Errorf("failed to unmarshal synthetic location: %w", err)
-		}
-		if l.Name == name {
-			found = append(found, l)
-		}
-	}
-
-	switch {
-	case len(found) == 0:
-		return "", nil
-	case len(found) > 1:
-		return "", fmt.Errorf("found more than one synthetic location with name %q; matching IDs: %v", name, locationIDs(found))
-	default:
-		return found[0].ID, nil
-	}
-}
-
 // updateIfExists returns false without an error if no location with the given id exists.
 func (d DeployAPI) updateIfExists(ctx context.Context, id string, payload []byte) (bool, error) {
 	_, err := d.source.UpdateLocation(ctx, id, payload)
@@ -133,14 +101,6 @@ func (d DeployAPI) updateIfExists(ctx context.Context, id string, payload []byte
 		return false, nil
 	}
 	return err == nil, err
-}
-
-func locationIDs(locations []location) []string {
-	ids := make([]string, 0, len(locations))
-	for _, l := range locations {
-		ids = append(ids, l.ID)
-	}
-	return ids
 }
 
 func (d DeployAPI) create(ctx context.Context, payload []byte) (string, error) {

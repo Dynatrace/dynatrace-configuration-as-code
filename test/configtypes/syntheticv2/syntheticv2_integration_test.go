@@ -21,7 +21,7 @@ package syntheticv2
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -49,8 +49,6 @@ func TestSyntheticV2(t *testing.T) {
 	t.Run("Deploying a private location twice creates it once and updates it in place", func(t *testing.T) {
 		runner.Run(t, configFolder, runnerOptions(), func(fs afero.Fs, testContext runner.TestContext) {
 			clients := createClients(t, fs)
-			// synthetic v2 configs can't be deleted by monaco yet, so the test removes them itself before the runner's cleanup
-			defer deleteSyntheticObjects(t, clients, testContext.Suffix)
 			locationName := "Private Location_" + testContext.Suffix
 			waitToExist := func() {
 				require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -74,7 +72,6 @@ func TestSyntheticV2(t *testing.T) {
 	t.Run("Deploying a monitor twice creates it once and updates it in place", func(t *testing.T) {
 		runner.Run(t, configFolder, runnerOptions(), func(fs afero.Fs, testContext runner.TestContext) {
 			clients := createClients(t, fs)
-			defer deleteSyntheticObjects(t, clients, testContext.Suffix)
 			monitorName := "Single HTTP Monitor_" + testContext.Suffix
 			// List monitors may not return the newly created monitor yet
 			waitToExist := func() {
@@ -97,7 +94,6 @@ func TestSyntheticV2(t *testing.T) {
 	t.Run("Monitors referencing a new location, a credential and an application are created once", func(t *testing.T) {
 		runner.Run(t, configFolder, runnerOptions(), func(fs afero.Fs, testContext runner.TestContext) {
 			clients := createClients(t, fs)
-			defer deleteSyntheticObjects(t, clients, testContext.Suffix)
 			waitToExist := func() {
 				require.EventuallyWithT(t, func(c *assert.CollectT) {
 					assert.Len(c, locationIDsByName(t, clients, "Monitor Location_"+testContext.Suffix), 1)
@@ -113,6 +109,28 @@ func TestSyntheticV2(t *testing.T) {
 			time.Sleep(5 * time.Second)
 
 			waitToExist()
+		})
+	})
+
+	t.Run("Deleting via a generated delete file removes the monitor and its location", func(t *testing.T) {
+		runner.Run(t, configFolder, runnerOptions(), func(fs afero.Fs, testContext runner.TestContext) {
+			clients := createClients(t, fs)
+			monitorName := "Single HTTP Monitor_" + testContext.Suffix
+			locationName := "Single Monitor Location_" + testContext.Suffix
+
+			deploy(t, fs, "monitor")
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				assert.Len(c, locationIDsByName(t, clients, locationName), 1)
+				assert.Len(c, monitorIDsByName(t, clients, monitorName), 1)
+			}, 5*time.Second, time.Second)
+
+			// the delete file identifies the monitor by its coordinate (externalId) and the location by its name
+			deleteViaGeneratedDeleteFile(t, fs, "monitor", testContext.Suffix)
+
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				assert.Empty(c, monitorIDsByName(t, clients, monitorName))
+				assert.Empty(c, locationIDsByName(t, clients, locationName))
+			}, 10*time.Second, time.Second)
 		})
 	})
 
@@ -148,6 +166,19 @@ func runnerOptions() runner.Options {
 func deploy(t *testing.T, fs afero.Fs, project string) {
 	t.Helper()
 	err := monaco.Run(t, fs, fmt.Sprintf("monaco deploy %s --project=%s --verbose", manifestPath, project))
+	require.NoError(t, err)
+}
+
+func deleteViaGeneratedDeleteFile(t *testing.T, fs afero.Fs, project string, suffix string) {
+	t.Helper()
+	deleteFile := "delete-" + suffix + ".yaml"
+	absManifestPath, err := filepath.Abs(manifestPath)
+	require.NoError(t, err)
+
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco generate deletefile %s --file %s --project %s --environment %s", absManifestPath, deleteFile, project, environment))
+	require.NoError(t, err)
+
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco delete --manifest %s --file %s --environment %s --verbose", manifestPath, deleteFile, environment))
 	require.NoError(t, err)
 }
 
@@ -199,26 +230,4 @@ func parseObjects(t *testing.T, raw [][]byte) []listedObject {
 		objects = append(objects, o)
 	}
 	return objects
-}
-
-// deleteSyntheticObjects deletes all monitors and then all locations whose name ends with the test suffix.
-func deleteSyntheticObjects(t *testing.T, clients *client.ClientSet, suffix string) {
-	// static sleep just to be sure that the objects are returned by the API
-	time.Sleep(10 * time.Second)
-
-	monitors, err := clients.SyntheticMonitorClient.ListMonitors(t.Context(), synthetic.ListMonitorsOptions{})
-	require.NoError(t, err)
-	for _, m := range parseObjects(t, monitors.Objects) {
-		if strings.HasSuffix(m.Name, suffix) {
-			assert.NoError(t, clients.SyntheticMonitorClient.DeleteMonitor(t.Context(), m.ID))
-		}
-	}
-
-	locations, err := clients.SyntheticLocationClient.ListLocations(t.Context(), synthetic.ListLocationsOptions{})
-	require.NoError(t, err)
-	for _, l := range parseObjects(t, locations.Objects) {
-		if strings.HasSuffix(l.Name, suffix) {
-			assert.NoError(t, clients.SyntheticLocationClient.DeleteLocation(t.Context(), l.ID))
-		}
-	}
 }
