@@ -1,0 +1,41 @@
+{
+  "name": "{{ .name }}",
+  "type": "NETWORK_AVAILABILITY",
+  "enabled": false,
+  "frequencyMin": 60,
+  "locations": ["{{ .location_id }}"],
+  "steps": [
+    {
+      "name": "Ping localhost",
+      "requestType": "ICMP",
+      "targetList": ["127.0.0.1"],
+      "properties": {
+        "ICMP_IP_VERSION": "4",
+        "ICMP_NUMBER_OF_PACKETS": "1",
+        "ICMP_TIMEOUT_FOR_REPLY": "PT1S"
+      },
+      "constraints": [
+        {
+          "type": "SUCCESS_RATE_PERCENT",
+          "properties": {
+            "operator": ">=",
+            "value": "95"
+          }
+        }
+      ],
+      "requestConfigurations": [
+        {
+          "constraints": [
+            {
+              "type": "ICMP_SUCCESS_RATE_PERCENT",
+              "properties": {
+                "operator": "=",
+                "value": "100"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

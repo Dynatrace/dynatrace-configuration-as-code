@@ -19,10 +19,13 @@ package client
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2/clientcredentials"
@@ -363,12 +366,21 @@ func CreateClientSetWithOptions(ctx context.Context, url string, auth manifest.A
 			return nil, err
 		}
 
-		syntheticClient, err := cFactory.SyntheticClient(ctx)
+		syntheticLocationClient, err = cFactory.SyntheticClient(ctx)
 		if err != nil {
 			return nil, err
 		}
-		syntheticMonitorClient = syntheticClient
-		syntheticLocationClient = syntheticClient
+		syntheticMonitorClient, err = cFactory.WithRetryOptions(&rest.RetryOptions{
+			DelayAfterRetry: DefaultRetryOptions.DelayAfterRetry,
+			MaxRetries:      30,
+			ShouldRetryFunc: func(resp *http.Response) bool {
+				return DefaultRetryOptions.ShouldRetryFunc(resp) || isEntityNotReadyYet(resp)
+			},
+			ShouldRetryOnErrorFunc: DefaultRetryOptions.ShouldRetryOnErrorFunc,
+		}).SyntheticClient(ctx)
+		if err != nil {
+			return nil, err
+		}
 
 		settingsClient, err = dtclient.NewPlatformSettingsClient(client, dtclient.WithCachingDisabled(opts.CachingDisabled))
 		if err != nil {
@@ -415,4 +427,24 @@ func CreateClientSetWithOptions(ctx context.Context, url string, auth manifest.A
 		SyntheticMonitorClient:      syntheticMonitorClient,
 		SyntheticLocationClient:     syntheticLocationClient,
 	}, nil
+}
+
+var locationNotFoundReg = regexp.MustCompile("Location with id: SYNTHETIC_LOCATION-.* not found")
+
+// isEntityReadyYet checks if the error message is because of
+// an entity that isn't available yet
+func isEntityNotReadyYet(resp *http.Response) bool {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		return false
+	}
+	if resp.Body == nil {
+		return false
+	}
+	msg, _ := io.ReadAll(resp.Body)
+	if msg == nil {
+		return false
+	}
+
+	return strings.Contains(string(msg), "Unknown application") || locationNotFoundReg.MatchString(string(msg))
 }

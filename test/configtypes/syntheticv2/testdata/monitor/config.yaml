@@ -1,0 +1,17 @@
+configs:
+- id: location
+  config:
+    name: Single Monitor Location
+    template: location.json
+  type: synthetic-location-v2
+- id: monitor
+  config:
+    name: Single HTTP Monitor
+    parameters:
+      location_id:
+        type: reference
+        configType: synthetic-location-v2
+        configId: location
+        property: id
+    template: monitor.json
+  type: synthetic-monitor-v2

@@ -936,17 +936,18 @@ func TestCallWithRetryOnKnowTimingIssue(t *testing.T) {
 	assert.Equal(t, 3, i)
 }
 
-func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T) {
+func TestCallWithRetryOnKnowTimingIssue_DeprecationHint(t *testing.T) {
 	credentialVaultAPI := api.API{ID: api.CredentialVault}
-	deprecationMessage := fmt.Sprintf(`the "api: %s" config is deprecated. Consider migrating to "type: %s".`, api.CredentialVault, config.CredentialVaultID)
+	syntheticMonitorAPI := api.API{ID: api.SyntheticMonitor}
+	syntheticLocationAPI := api.API{ID: api.SyntheticLocation}
 
 	tests := []struct {
-		name                 string
-		theAPI               api.API
-		callErr              error
-		noRetries            bool
-		wantDeprecationError bool
-		ffDisabled           bool
+		name                string
+		theAPI              api.API
+		callErr             error
+		noRetries           bool
+		wantDeprecationHint config.TypeID
+		ffDisabled          bool
 	}{
 		{
 			name:       "credential-vault POST returning 404 with disabled FF has no deprecation message",
@@ -955,29 +956,29 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 			ffDisabled: true,
 		},
 		{
-			name:                 "credential-vault POST returning 404 adds deprecation message",
-			theAPI:               credentialVaultAPI,
-			callErr:              coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
-			wantDeprecationError: true,
+			name:                "credential-vault POST returning 404 adds deprecation message",
+			theAPI:              credentialVaultAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			wantDeprecationHint: config.CredentialVaultID,
 		},
 		{
-			name:                 "credential-vault PUT returning 404 adds deprecation message",
-			theAPI:               credentialVaultAPI,
-			callErr:              coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPut}},
-			wantDeprecationError: true,
+			name:                "credential-vault PUT returning 404 adds deprecation message",
+			theAPI:              credentialVaultAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPut}},
+			wantDeprecationHint: config.CredentialVaultID,
 		},
 		{
-			name:                 "credential-vault GET returning 404 adds deprecation message",
-			theAPI:               credentialVaultAPI,
-			callErr:              coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodGet}},
-			wantDeprecationError: true,
+			name:                "credential-vault GET returning 404 adds deprecation message",
+			theAPI:              credentialVaultAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodGet}},
+			wantDeprecationHint: config.CredentialVaultID,
 		},
 		{
-			name:                 "credential-vault POST returning 404 without retries configured adds deprecation message",
-			theAPI:               credentialVaultAPI,
-			callErr:              coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
-			noRetries:            true,
-			wantDeprecationError: true,
+			name:                "credential-vault POST returning 404 without retries configured adds deprecation message",
+			theAPI:              credentialVaultAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			noRetries:           true,
+			wantDeprecationHint: config.CredentialVaultID,
 		},
 		{
 			name:    "credential-vault DELETE returning 404 has no deprecation message",
@@ -995,6 +996,39 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 			callErr: assert.AnError,
 		},
 		{
+			name:                "synthetic-monitor POST returning 404 adds deprecation message",
+			theAPI:              syntheticMonitorAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			noRetries:           true,
+			wantDeprecationHint: config.SyntheticMonitorID,
+		},
+		{
+			name:                "synthetic-location PUT returning 404 adds deprecation message",
+			theAPI:              syntheticLocationAPI,
+			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPut}},
+			noRetries:           true,
+			wantDeprecationHint: config.SyntheticLocationID,
+		},
+		{
+			name:       "synthetic-monitor POST returning 404 with disabled FF has no deprecation message",
+			theAPI:     syntheticMonitorAPI,
+			callErr:    coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			noRetries:  true,
+			ffDisabled: true,
+		},
+		{
+			name:      "synthetic-location DELETE returning 404 has no deprecation message",
+			theAPI:    syntheticLocationAPI,
+			callErr:   coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodDelete}},
+			noRetries: true,
+		},
+		{
+			name:      "synthetic-monitor returning non-404 has no deprecation message",
+			theAPI:    syntheticMonitorAPI,
+			callErr:   coreapi.APIError{StatusCode: http.StatusBadRequest, Request: corerest.RequestInfo{Method: http.MethodPost}},
+			noRetries: true,
+		},
+		{
 			name:    "other API returning 404 has no deprecation message",
 			theAPI:  mockAPI,
 			callErr: coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
@@ -1004,6 +1038,7 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(featureflags.CredentialVaultV2.EnvName(), strconv.FormatBool(!tt.ffDisabled))
+			t.Setenv(featureflags.SyntheticV2.EnvName(), strconv.FormatBool(!tt.ffDisabled))
 			var opts []func(*ConfigClient)
 			if tt.noRetries {
 				opts = append(opts, WithRetrySettingsForClassic(RetrySettings{}))
@@ -1032,8 +1067,8 @@ func TestCallWithRetryOnKnowTimingIssue_CredentialVaultDeprecation(t *testing.T)
 			if tt.noRetries {
 				assert.Equal(t, 1, calls)
 			}
-			if tt.wantDeprecationError {
-				assert.ErrorContains(t, err, deprecationMessage)
+			if tt.wantDeprecationHint != "" {
+				assert.ErrorContains(t, err, fmt.Sprintf(`the "api: %s" config is deprecated. Consider migrating to "type: %s".`, tt.theAPI.ID, tt.wantDeprecationHint))
 			} else {
 				assert.NotContains(t, err.Error(), "deprecated")
 			}
