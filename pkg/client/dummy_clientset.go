@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/automation"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/credentialvault"
@@ -229,7 +231,7 @@ func (c *DummySyntheticMonitorClient) GetMonitor(_ context.Context, _ string) (a
 }
 
 func (c *DummySyntheticMonitorClient) CreateMonitor(_ context.Context, _ []byte) (api.Response, error) {
-	return api.Response{Data: []byte(`{}`)}, nil
+	return api.Response{Data: []byte(fmt.Sprintf(`{"id":"%s"}`, uuid.NewString()))}, nil
 }
 
 func (c *DummySyntheticMonitorClient) UpdateMonitor(_ context.Context, _ string, _ []byte) (api.Response, error) {
@@ -253,7 +255,7 @@ func (c *DummySyntheticLocationClient) GetLocation(_ context.Context, _ string) 
 }
 
 func (c *DummySyntheticLocationClient) CreateLocation(_ context.Context, _ []byte) (api.Response, error) {
-	return api.Response{Data: []byte(`{}`)}, nil
+	return api.Response{Data: []byte(fmt.Sprintf(`{"id":"%s"}`, uuid.NewString()))}, nil
 }
 
 func (c *DummySyntheticLocationClient) UpdateLocation(_ context.Context, _ string, _ []byte) (api.Response, error) {

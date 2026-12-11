@@ -1,0 +1,10 @@
+{
+  "name": "{{ .name }}",
+  "type": "PRIVATE",
+  "city": "Linz",
+  "countryCode": "AT",
+  "latitude": 48.306351,
+  "longitude": 14.287399,
+  "namExecutionSupported": true,
+  "nodes": []
+}

@@ -1,0 +1,15 @@
+{
+  "name": "{{ .name }}",
+  "type": "HTTP",
+  "enabled": false,
+  "frequencyMin": 60,
+  "locations": ["{{ .location_id }}"],
+  "steps": [
+    {
+      "name": "Load example.com",
+      "url": "https://example.com",
+      "methodType": "GET",
+      "constraints": []
+    }
+  ]
+}
