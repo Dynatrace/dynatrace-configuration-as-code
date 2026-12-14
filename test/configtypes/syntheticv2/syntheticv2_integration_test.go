@@ -86,6 +86,7 @@ func TestSyntheticV2(t *testing.T) {
 
 			deploy(t, fs, "monitor")
 			waitToExist()
+			time.Sleep(10 * time.Second)
 			// the second deployment must find the monitor via its externalId and update it instead of creating a new one
 			deploy(t, fs, "monitor")
 			time.Sleep(5 * time.Second)
@@ -109,6 +110,7 @@ func TestSyntheticV2(t *testing.T) {
 			// the first deployment creates the location right before the monitors that reference it
 			deploy(t, fs, "monitors")
 			waitToExist()
+			time.Sleep(10 * time.Second)
 			deploy(t, fs, "monitors")
 			time.Sleep(5 * time.Second)
 

@@ -434,13 +434,13 @@ var locationNotFoundReg = regexp.MustCompile("Location with id: SYNTHETIC_LOCATI
 // isEntityNotReadyYet checks if the error message is because of
 // an entity that isn't available yet
 func isEntityNotReadyYet(resp *http.Response) bool {
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		return false
 	}
 	if resp.Body == nil {
 		return false
 	}
+	defer resp.Body.Close()
 	msg, _ := io.ReadAll(resp.Body)
 	if msg == nil {
 		return false

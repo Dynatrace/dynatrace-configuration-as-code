@@ -50,7 +50,7 @@ type monitorResponse struct {
 }
 
 func (d DeployAPI) Deploy(ctx context.Context, properties parameter.Properties, renderedConfig string, c *config.Config) (entities.ResolvedEntity, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
 	externalID := idutils.GenerateExternalID(c.Coordinate)
@@ -78,7 +78,7 @@ func (d DeployAPI) upsert(ctx context.Context, c *config.Config, externalID stri
 		}
 	}
 
-	//Strategy 2 is to try to find a match with name and update it
+	//Strategy 2 is to try to find a match via external ID and update it
 	matchID, err := d.findIDByExternalID(ctx, externalID)
 	if err != nil {
 		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to find synthetic monitor with externalId %q", externalID)).WithError(err)
