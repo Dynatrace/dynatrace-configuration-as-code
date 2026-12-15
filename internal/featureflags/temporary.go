@@ -35,7 +35,7 @@ const (
 	PlatformToken FeatureFlag = "MONACO_FEAT_ENABLE_PLATFORM_TOKENS" //nolint:gosec
 	// CredentialVaultV2 toggles whether credential-vault-v2 configurations are deployed and / or deleted.
 	CredentialVaultV2 FeatureFlag = "MONACO_FEAT_CREDENTIAL_VAULT_V2" //nolint:gosec
-	// SyntheticV2 toggles whether synthetic-monitor-v2 and synthetic-location-v2 configurations are supported.
+	// SyntheticV2 toggles whether synthetic-v2 configurations are supported.
 	SyntheticV2 FeatureFlag = "MONACO_FEAT_SYNTHETIC_V2"
 )
 

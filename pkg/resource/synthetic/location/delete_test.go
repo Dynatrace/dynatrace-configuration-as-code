@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"
@@ -56,11 +56,11 @@ func (f *fakeDeleteClient) DeleteLocation(_ context.Context, id string) error {
 var privateLocationsOnly = []synthetic.ListLocationsOptions{{Type: "PRIVATE"}}
 
 func byName(name string) pointer.DeletePointer {
-	return pointer.DeletePointer{Type: string(config.SyntheticLocationID), Identifier: name}
+	return pointer.DeletePointer{Type: string(config.SyntheticLocation), Identifier: name}
 }
 
 func byObjectID(id string) pointer.DeletePointer {
-	return pointer.DeletePointer{Type: string(config.SyntheticLocationID), OriginObjectId: id}
+	return pointer.DeletePointer{Type: string(config.SyntheticLocation), OriginObjectId: id}
 }
 
 func badRequestErr() error {

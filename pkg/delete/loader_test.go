@@ -561,12 +561,12 @@ func TestLoad_CredentialVaultEntry(t *testing.T) {
 func TestLoad_SyntheticV2Entries(t *testing.T) {
 	t.Run("location identified via 'name'", func(t *testing.T) {
 		fileContent := []byte(`delete:
-- type: synthetic-location-v2
+- type: synthetic-v2-location
   name: my-location
 `)
 		want := delete.DeleteEntries{
-			"synthetic-location-v2": {{
-				Type:       "synthetic-location-v2",
+			"synthetic-v2-location": {{
+				Type:       "synthetic-v2-location",
 				Identifier: "my-location",
 			}}}
 		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
@@ -576,12 +576,12 @@ func TestLoad_SyntheticV2Entries(t *testing.T) {
 
 	t.Run("location identified via 'objectId'", func(t *testing.T) {
 		fileContent := []byte(`delete:
-- type: synthetic-location-v2
+- type: synthetic-v2-location
   objectId: origin-object-ID
 `)
 		want := delete.DeleteEntries{
-			"synthetic-location-v2": {{
-				Type:           "synthetic-location-v2",
+			"synthetic-v2-location": {{
+				Type:           "synthetic-v2-location",
 				OriginObjectId: "origin-object-ID",
 			}}}
 		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
@@ -591,7 +591,7 @@ func TestLoad_SyntheticV2Entries(t *testing.T) {
 
 	t.Run("location with 'project' and 'id' is rejected", func(t *testing.T) {
 		fileContent := []byte(`delete:
-- type: synthetic-location-v2
+- type: synthetic-v2-location
   project: my-project
   id: my-location
 `)
@@ -601,14 +601,14 @@ func TestLoad_SyntheticV2Entries(t *testing.T) {
 
 	t.Run("monitor identified via coordinate", func(t *testing.T) {
 		fileContent := []byte(`delete:
-- type: synthetic-monitor-v2
+- type: synthetic-v2-monitor
   project: my-project
   id: my-monitor
 `)
 		want := delete.DeleteEntries{
-			"synthetic-monitor-v2": {{
+			"synthetic-v2-monitor": {{
 				Project:    "my-project",
-				Type:       "synthetic-monitor-v2",
+				Type:       "synthetic-v2-monitor",
 				Identifier: "my-monitor",
 			}}}
 		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))
@@ -618,12 +618,12 @@ func TestLoad_SyntheticV2Entries(t *testing.T) {
 
 	t.Run("monitor identified via 'objectId'", func(t *testing.T) {
 		fileContent := []byte(`delete:
-- type: synthetic-monitor-v2
+- type: synthetic-v2-monitor
   objectId: origin-object-ID
 `)
 		want := delete.DeleteEntries{
-			"synthetic-monitor-v2": {{
-				Type:           "synthetic-monitor-v2",
+			"synthetic-v2-monitor": {{
+				Type:           "synthetic-v2-monitor",
 				OriginObjectId: "origin-object-ID",
 			}}}
 		actual, err := delete.LoadEntriesFromFile(createDeleteFile(t, fileContent))

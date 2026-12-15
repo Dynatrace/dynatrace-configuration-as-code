@@ -102,8 +102,8 @@ func syntheticClientSet(l *deletionLog) client.ClientSet {
 
 func syntheticDeleteEntries() delete.DeleteEntries {
 	return delete.DeleteEntries{
-		string(config.SyntheticLocationID): {{Type: string(config.SyntheticLocationID), OriginObjectId: "loc-1"}},
-		string(config.SyntheticMonitorID):  {{Type: string(config.SyntheticMonitorID), OriginObjectId: "mon-1"}},
+		string(config.SyntheticLocation): {{Type: string(config.SyntheticLocation), OriginObjectId: "loc-1"}},
+		string(config.SyntheticMonitor):  {{Type: string(config.SyntheticMonitor), OriginObjectId: "mon-1"}},
 	}
 }
 
@@ -122,7 +122,7 @@ func TestDelete_SyntheticV2(t *testing.T) {
 		t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
 		l := &deletionLog{}
 		entries := delete.DeleteEntries{
-			string(config.SyntheticLocationID): {{Type: string(config.SyntheticLocationID), Identifier: "my location"}},
+			string(config.SyntheticLocation): {{Type: string(config.SyntheticLocation), Identifier: "my location"}},
 		}
 
 		err := delete.Configs(t.Context(), syntheticClientSet(l), entries)

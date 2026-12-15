@@ -38,7 +38,6 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/idutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/api"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 )
 
 var mockAPI = api.API{ID: "mock-api", SingleConfiguration: true}
@@ -946,7 +945,7 @@ func TestCallWithRetryOnKnowTimingIssue_DeprecationHint(t *testing.T) {
 		theAPI              api.API
 		callErr             error
 		noRetries           bool
-		wantDeprecationHint config.TypeID
+		wantDeprecationHint string
 		ffDisabled          bool
 	}{
 		{
@@ -959,26 +958,26 @@ func TestCallWithRetryOnKnowTimingIssue_DeprecationHint(t *testing.T) {
 			name:                "credential-vault POST returning 404 adds deprecation message",
 			theAPI:              credentialVaultAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
-			wantDeprecationHint: config.CredentialVaultID,
+			wantDeprecationHint: "credential-vault-v2",
 		},
 		{
 			name:                "credential-vault PUT returning 404 adds deprecation message",
 			theAPI:              credentialVaultAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPut}},
-			wantDeprecationHint: config.CredentialVaultID,
+			wantDeprecationHint: "credential-vault-v2",
 		},
 		{
 			name:                "credential-vault GET returning 404 adds deprecation message",
 			theAPI:              credentialVaultAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodGet}},
-			wantDeprecationHint: config.CredentialVaultID,
+			wantDeprecationHint: "credential-vault-v2",
 		},
 		{
 			name:                "credential-vault POST returning 404 without retries configured adds deprecation message",
 			theAPI:              credentialVaultAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
 			noRetries:           true,
-			wantDeprecationHint: config.CredentialVaultID,
+			wantDeprecationHint: "credential-vault-v2",
 		},
 		{
 			name:    "credential-vault DELETE returning 404 has no deprecation message",
@@ -1000,14 +999,14 @@ func TestCallWithRetryOnKnowTimingIssue_DeprecationHint(t *testing.T) {
 			theAPI:              syntheticMonitorAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPost}},
 			noRetries:           true,
-			wantDeprecationHint: config.SyntheticMonitorID,
+			wantDeprecationHint: "{synthetic-v2: {resource: synthetic-v2-monitor}}",
 		},
 		{
 			name:                "synthetic-location PUT returning 404 adds deprecation message",
 			theAPI:              syntheticLocationAPI,
 			callErr:             coreapi.APIError{StatusCode: http.StatusNotFound, Request: corerest.RequestInfo{Method: http.MethodPut}},
 			noRetries:           true,
-			wantDeprecationHint: config.SyntheticLocationID,
+			wantDeprecationHint: "{synthetic-v2: {resource: synthetic-v2-location}}",
 		},
 		{
 			name:       "synthetic-monitor POST returning 404 with disabled FF has no deprecation message",

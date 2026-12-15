@@ -37,25 +37,14 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/manifest"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/classic"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic"
 )
 
-type syntheticDownloadables struct {
-	monitor, location bool
-}
-
-func presentSyntheticDownloadables(downloadables []resource.Downloadable) syntheticDownloadables {
-	return syntheticDownloadables{
-		monitor: slices.ContainsFunc(downloadables, func(d resource.Downloadable) bool {
-			_, ok := d.(*syntheticmonitor.DownloadAPI)
-			return ok
-		}),
-		location: slices.ContainsFunc(downloadables, func(d resource.Downloadable) bool {
-			_, ok := d.(*syntheticlocation.DownloadAPI)
-			return ok
-		}),
-	}
+func containsSyntheticDownloadable(downloadables []resource.Downloadable) bool {
+	return slices.ContainsFunc(downloadables, func(d resource.Downloadable) bool {
+		_, ok := d.(*synthetic.DownloadAPI)
+		return ok
+	})
 }
 
 func platformAuth() manifest.Auth {
@@ -68,54 +57,13 @@ func TestPrepareDownloadables_SyntheticV2(t *testing.T) {
 		ffEnabled bool
 		only      OnlyOptions
 		auth      manifest.Auth
-		want      syntheticDownloadables
+		want      bool
 	}{
-		{
-			name:      "FF off: nothing is downloaded",
-			ffEnabled: false,
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{},
-		},
-		{
-			name:      "FF on, no only-flags: both are downloaded",
-			ffEnabled: true,
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{monitor: true, location: true},
-		},
-		{
-			name:      "FF on, only monitors",
-			ffEnabled: true,
-			only:      OnlyOptions{OnlySyntheticMonitorV2Flag: true},
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{monitor: true},
-		},
-		{
-			name:      "FF on, only locations",
-			ffEnabled: true,
-			only:      OnlyOptions{OnlySyntheticLocationV2Flag: true},
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{location: true},
-		},
-		{
-			name:      "FF on, both only-flags",
-			ffEnabled: true,
-			only:      OnlyOptions{OnlySyntheticMonitorV2Flag: true, OnlySyntheticLocationV2Flag: true},
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{monitor: true, location: true},
-		},
-		{
-			name:      "FF on, other only-flag: nothing is downloaded",
-			ffEnabled: true,
-			only:      OnlyOptions{OnlySloV2Flag: true},
-			auth:      platformAuth(),
-			want:      syntheticDownloadables{},
-		},
-		{
-			name:      "FF on, no platform credentials: skipped",
-			ffEnabled: true,
-			auth:      manifest.Auth{AccessToken: &manifest.AuthSecret{}},
-			want:      syntheticDownloadables{},
-		},
+		{name: "FF off: not downloaded", ffEnabled: false, auth: platformAuth(), want: false},
+		{name: "FF on, no only-flags: downloaded", ffEnabled: true, auth: platformAuth(), want: true},
+		{name: "FF on, only synthetic: downloaded", ffEnabled: true, only: OnlyOptions{OnlySyntheticFlag: true}, auth: platformAuth(), want: true},
+		{name: "FF on, other only-flag: not downloaded", ffEnabled: true, only: OnlyOptions{OnlySloV2Flag: true}, auth: platformAuth(), want: false},
+		{name: "FF on, no platform credentials: skipped", ffEnabled: true, auth: manifest.Auth{AccessToken: &manifest.AuthSecret{}}, want: false},
 	}
 
 	for _, tt := range tests {
@@ -126,26 +74,21 @@ func TestPrepareDownloadables_SyntheticV2(t *testing.T) {
 			downloadables, err := prepareDownloadables(api.NewAPIs(), opts, &client.ClientSet{ConfigClient: client.NewMockConfigClient(gomock.NewController(t))})
 
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, presentSyntheticDownloadables(downloadables))
+			assert.Equal(t, tt.want, containsSyntheticDownloadable(downloadables))
 		})
 	}
 }
 
-func TestPrepareDownloadables_SyntheticV2_SingleOnlyFlagWithoutPlatformCredentials_Errors(t *testing.T) {
+func TestPrepareDownloadables_SyntheticV2_OnlyFlagWithoutPlatformCredentials_Errors(t *testing.T) {
 	t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
-
-	for _, flag := range []OnlyFlag{OnlySyntheticMonitorV2Flag, OnlySyntheticLocationV2Flag} {
-		t.Run(flag, func(t *testing.T) {
-			opts := downloadConfigsOptions{
-				onlyOptions: OnlyOptions{flag: true},
-				auth:        manifest.Auth{AccessToken: &manifest.AuthSecret{}},
-			}
-
-			_, err := prepareDownloadables(api.NewAPIs(), opts, &client.ClientSet{})
-
-			assert.ErrorContains(t, err, "no platform credentials")
-		})
+	opts := downloadConfigsOptions{
+		onlyOptions: OnlyOptions{OnlySyntheticFlag: true},
+		auth:        manifest.Auth{AccessToken: &manifest.AuthSecret{}},
 	}
+
+	_, err := prepareDownloadables(api.NewAPIs(), opts, &client.ClientSet{})
+
+	assert.ErrorContains(t, err, "no platform credentials")
 }
 
 func TestPrepareDownloadables_SyntheticV2_ExcludesClassicSyntheticAPIs(t *testing.T) {
@@ -202,28 +145,27 @@ func recordingConfigClient(t *testing.T) (*client.MockConfigClient, func() []str
 	}
 }
 
-func TestGetDownloadCommand_SyntheticV2OnlyFlags(t *testing.T) {
-	t.Run("flags are unknown if the FF is off", func(t *testing.T) {
+func TestGetDownloadCommand_SyntheticV2OnlyFlag(t *testing.T) {
+	t.Run("flag is unknown if the FF is off", func(t *testing.T) {
 		t.Setenv(featureflags.SyntheticV2.EnvName(), "false")
 
-		for _, flag := range []OnlyFlag{OnlySyntheticMonitorV2Flag, OnlySyntheticLocationV2Flag} {
-			err := newMonaco(t).download("--url http://some.url --oauth-client-id id --oauth-client-secret secret --" + flag)
-			assert.ErrorContains(t, err, "unknown flag: --"+flag)
-		}
+		err := newMonaco(t).download("--url http://some.url --oauth-client-id id --oauth-client-secret secret --" + OnlySyntheticFlag)
+
+		assert.ErrorContains(t, err, "unknown flag: --"+OnlySyntheticFlag)
 	})
 
-	t.Run("flags set the only-options if the FF is on", func(t *testing.T) {
+	t.Run("flag sets the only-option if the FF is on", func(t *testing.T) {
 		t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
 
 		m := newMonaco(t)
 		m.EXPECT().DownloadConfigs(gomock.Any(), gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ afero.Fs, opts downloadCmdOptions) error {
-				assert.True(t, opts.onlyOptions[OnlySyntheticMonitorV2Flag])
-				assert.True(t, opts.onlyOptions[OnlySyntheticLocationV2Flag])
+				assert.True(t, opts.onlyOptions[OnlySyntheticFlag])
 				return nil
 			})
 
-		err := m.download("--url http://some.url --oauth-client-id id --oauth-client-secret secret --only-synthetic-monitor-v2 --only-synthetic-location-v2")
+		err := m.download("--url http://some.url --oauth-client-id id --oauth-client-secret secret --" + OnlySyntheticFlag)
+
 		assert.NoError(t, err)
 	})
 }

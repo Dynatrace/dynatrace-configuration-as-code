@@ -3,7 +3,9 @@ configs:
   config:
     name: Monitor Location
     template: location.json
-  type: synthetic-location-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-location
 - id: credential
   config:
     name: Monitor Credential
@@ -21,7 +23,7 @@ configs:
     parameters:
       location_id:
         type: reference
-        configType: synthetic-location-v2
+        configType: synthetic-v2-location
         configId: location
         property: id
       credential_id:
@@ -35,15 +37,19 @@ configs:
         configId: application
         property: id
     template: http-monitor.json
-  type: synthetic-monitor-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-monitor
 - id: network-monitor
   config:
     name: Network Monitor
     parameters:
       location_id:
         type: reference
-        configType: synthetic-location-v2
+        configType: synthetic-v2-location
         configId: location
         property: id
     template: network-monitor.json
-  type: synthetic-monitor-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-monitor

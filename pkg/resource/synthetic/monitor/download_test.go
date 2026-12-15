@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticmonitor_test
+package monitor_test
 
 import (
 	"context"
@@ -30,7 +30,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/synthetic"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/coordinate"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 type fakeDownloadClient struct {
@@ -55,9 +55,9 @@ func (f *fakeDownloadClient) GetMonitor(_ context.Context, id string) (api.Respo
 
 func downloadedMonitors(t *testing.T, client *fakeDownloadClient) []config.Config {
 	t.Helper()
-	result, err := syntheticmonitor.NewDownloadAPI(client).Download(t.Context(), "project")
+	result, err := monitor.NewDownloadAPI(client).Download(t.Context(), "project")
 	require.NoError(t, err)
-	return result[string(config.SyntheticMonitorID)]
+	return result[string(config.SyntheticMonitor)]
 }
 
 func templateContent(t *testing.T, c config.Config) string {
@@ -95,9 +95,9 @@ func TestDownload_CreatesConfigFromMonitor(t *testing.T) {
 
 	require.Len(t, configs, 1)
 	c := configs[0]
-	assert.Equal(t, coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitorID), ConfigId: "HTTP_MONITOR-1"}, c.Coordinate)
+	assert.Equal(t, coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitor), ConfigId: "HTTP_MONITOR-1"}, c.Coordinate)
 	assert.Equal(t, "HTTP_MONITOR-1", c.OriginObjectId)
-	assert.Equal(t, config.SyntheticMonitor{}, c.Type)
+	assert.Equal(t, config.SyntheticType{Resource: config.SyntheticMonitor}, c.Type)
 	assert.Empty(t, c.Parameters)
 	// id and externalId are removed; everything else, including computed fields, is kept unchanged.
 	assert.JSONEq(t, `{"name":"my monitor","type":"HTTP","modificationTimestamp":123}`, templateContent(t, c))
@@ -122,7 +122,7 @@ func TestDownload_SkipsMonitorsThatCanNotBeDownloaded(t *testing.T) {
 func TestDownload_ListError_ReturnsNoConfigsAndNoError(t *testing.T) {
 	client := &fakeDownloadClient{listErr: errors.New("list failed")}
 
-	result, err := syntheticmonitor.NewDownloadAPI(client).Download(t.Context(), "project")
+	result, err := monitor.NewDownloadAPI(client).Download(t.Context(), "project")
 
 	assert.NoError(t, err)
 	assert.Empty(t, result)

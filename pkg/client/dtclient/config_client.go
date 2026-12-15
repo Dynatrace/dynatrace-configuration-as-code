@@ -454,13 +454,18 @@ func (d *ConfigClient) callWithRetryOnKnowTimingIssue(ctx context.Context, restC
 
 type platformReplacement struct {
 	featureFlag featureflags.FeatureFlag
-	typeID      config.TypeID
+	// configType is the YAML value of the replacing config's type.
+	configType string
 }
 
 var platformReplacementsOfClassicAPIs = map[string]platformReplacement{
-	api.CredentialVault:   {featureflags.CredentialVaultV2, config.CredentialVaultID},
-	api.SyntheticMonitor:  {featureflags.SyntheticV2, config.SyntheticMonitorID},
-	api.SyntheticLocation: {featureflags.SyntheticV2, config.SyntheticLocationID},
+	api.CredentialVault:   {featureflags.CredentialVaultV2, string(config.CredentialVaultID)},
+	api.SyntheticMonitor:  {featureflags.SyntheticV2, syntheticConfigType(config.SyntheticMonitor)},
+	api.SyntheticLocation: {featureflags.SyntheticV2, syntheticConfigType(config.SyntheticLocation)},
+}
+
+func syntheticConfigType(r config.SyntheticResource) string {
+	return fmt.Sprintf("{%s: {resource: %s}}", config.SyntheticTypeID, r)
 }
 
 // withDeprecationHint wraps a non-DELETE 404 of a classic API that has a platform replacement with a hint to migrate to the new config type.
@@ -469,7 +474,7 @@ func withDeprecationHint(theApi api.API, err error) error {
 	if !ok || !replacement.featureFlag.Enabled() || !isNonDeleteNotFound(err) {
 		return err
 	}
-	return fmt.Errorf(`the "api: %s" config is deprecated. Consider migrating to "type: %s". %w`, theApi.ID, replacement.typeID, err)
+	return fmt.Errorf(`the "api: %s" config is deprecated. Consider migrating to "type: %s". %w`, theApi.ID, replacement.configType, err)
 }
 
 func isNonDeleteNotFound(err error) bool {

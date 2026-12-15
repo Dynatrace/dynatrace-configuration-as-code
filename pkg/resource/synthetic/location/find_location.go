@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"

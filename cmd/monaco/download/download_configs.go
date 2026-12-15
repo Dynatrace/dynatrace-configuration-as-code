@@ -41,8 +41,9 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/segment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/settings"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/slo"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/location"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 type downloadCmdOptions struct {
@@ -164,7 +165,7 @@ func doDownloadConfigs(ctx context.Context, fs afero.Fs, clientSet *client.Clien
 		// Automation and Buckets already also does what we do here, but does set custom {{.variables}} that we can't easily escape here.
 		// To fix this, it might be better do extract the variables at a later place instead of doing it before.
 		if c.Type.ID() == config.ClassicApiTypeID || c.Type.ID() == config.AutomationTypeID || c.Type.ID() == config.BucketTypeID ||
-			c.Type.ID() == config.SyntheticLocationID {
+			c.Type == (config.SyntheticType{Resource: config.SyntheticLocation}) {
 			continue
 		}
 
@@ -275,11 +276,11 @@ func prepareSyntheticV2Downloadables(opts downloadConfigsOptions, clientSet *cli
 	}
 
 	return preparePlatformDownloadables(opts, []platformResource{
-		{OnlySyntheticMonitorV2Flag, string(config.SyntheticMonitorID), func() resource.Downloadable {
-			return syntheticmonitor.NewDownloadAPI(clientSet.SyntheticMonitorClient)
-		}},
-		{OnlySyntheticLocationV2Flag, string(config.SyntheticLocationID), func() resource.Downloadable {
-			return syntheticlocation.NewDownloadAPI(clientSet.SyntheticLocationClient)
+		{OnlySyntheticFlag, string(config.SyntheticTypeID), func() resource.Downloadable {
+			return synthetic.NewDownloadAPI(
+				monitor.NewDownloadAPI(clientSet.SyntheticMonitorClient),
+				location.NewDownloadAPI(clientSet.SyntheticLocationClient),
+			)
 		}},
 	})
 }

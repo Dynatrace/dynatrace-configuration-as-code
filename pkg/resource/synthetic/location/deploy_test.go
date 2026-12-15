@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"
@@ -39,7 +39,7 @@ const (
 	payload      = `{"name":"my location","type":"PRIVATE"}`
 )
 
-var testCoordinate = coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocationID), ConfigId: "location"}
+var testCoordinate = coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocation), ConfigId: "location"}
 
 type updateCall struct {
 	id   string
@@ -83,7 +83,7 @@ func (f *fakeClient) UpdateLocation(_ context.Context, id string, body []byte) (
 func newConfig(originObjectID string) *config.Config {
 	return &config.Config{
 		Coordinate:     testCoordinate,
-		Type:           config.SyntheticLocation{},
+		Type:           config.SyntheticType{Resource: config.SyntheticLocation},
 		OriginObjectId: originObjectID,
 	}
 }

@@ -86,8 +86,7 @@ func (v *validator) nameIdentifiedTypeKey(c config.Config) (string, bool) {
 
 	a, ok := c.Type.(config.ClassicApiType)
 	if !ok {
-		typeID := string(c.Type.ID())
-		return typeID, config.ConfigsIdentifiedByName[typeID]
+		return c.Coordinate.Type, config.ConfigsIdentifiedByName[c.Coordinate.Type]
 	}
 
 	if v.apis[a.Api].NonUniqueName {

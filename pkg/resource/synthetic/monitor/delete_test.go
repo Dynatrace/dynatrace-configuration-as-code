@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticmonitor_test
+package monitor_test
 
 import (
 	"context"
@@ -32,7 +32,7 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/idutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/delete/pointer"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 // fakeDeleteClient records all calls; deleteErrs maps a monitor id to the error DeleteMonitor returns for it.
@@ -60,7 +60,7 @@ func byCoordinate() pointer.DeletePointer {
 }
 
 func byObjectID(id string) pointer.DeletePointer {
-	return pointer.DeletePointer{Type: string(config.SyntheticMonitorID), OriginObjectId: id}
+	return pointer.DeletePointer{Type: string(config.SyntheticMonitor), OriginObjectId: id}
 }
 
 func badRequestErr() error {
@@ -70,7 +70,7 @@ func badRequestErr() error {
 func TestDelete_NoEntries_DoesNothing(t *testing.T) {
 	c := &fakeDeleteClient{}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), nil)
+	err := monitor.NewDeleter(c).Delete(t.Context(), nil)
 
 	require.NoError(t, err)
 	assert.Empty(t, c.listCalls)
@@ -80,7 +80,7 @@ func TestDelete_NoEntries_DoesNothing(t *testing.T) {
 func TestDelete_ByObjectID_DeletesWithoutListing(t *testing.T) {
 	c := &fakeDeleteClient{}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1")})
+	err := monitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1")})
 
 	require.NoError(t, err)
 	assert.Empty(t, c.listCalls)
@@ -90,7 +90,7 @@ func TestDelete_ByObjectID_DeletesWithoutListing(t *testing.T) {
 func TestDelete_ByCoordinate_DeletesMonitorFoundByExternalID(t *testing.T) {
 	c := &fakeDeleteClient{listResponse: listOf(`{"id":"mon-1"}`)}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byCoordinate()})
+	err := monitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byCoordinate()})
 
 	require.NoError(t, err)
 	wantSelector := "externalId(" + idutils.GenerateExternalID(testCoordinate) + ")"
@@ -101,7 +101,7 @@ func TestDelete_ByCoordinate_DeletesMonitorFoundByExternalID(t *testing.T) {
 func TestDelete_ByCoordinate_NoMatch_DeletesNothing(t *testing.T) {
 	c := &fakeDeleteClient{listResponse: listOf()}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byCoordinate()})
+	err := monitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byCoordinate()})
 
 	require.NoError(t, err)
 	assert.Empty(t, c.deleteCalls)
@@ -110,7 +110,7 @@ func TestDelete_ByCoordinate_NoMatch_DeletesNothing(t *testing.T) {
 func TestDelete_NotFound_IsTreatedAsAlreadyDeleted(t *testing.T) {
 	c := &fakeDeleteClient{deleteErrs: map[string]error{"mon-1": notFoundErr()}}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1")})
+	err := monitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1")})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"mon-1"}, c.deleteCalls)
@@ -119,7 +119,7 @@ func TestDelete_NotFound_IsTreatedAsAlreadyDeleted(t *testing.T) {
 func TestDelete_ContinuesAfterFailedEntry(t *testing.T) {
 	c := &fakeDeleteClient{deleteErrs: map[string]error{"mon-1": badRequestErr()}}
 
-	err := syntheticmonitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1"), byObjectID("mon-2")})
+	err := monitor.NewDeleter(c).Delete(t.Context(), []pointer.DeletePointer{byObjectID("mon-1"), byObjectID("mon-2")})
 
 	assert.ErrorContains(t, err, "failed to delete 1 synthetic monitor(s)")
 	assert.Equal(t, []string{"mon-1", "mon-2"}, c.deleteCalls)
@@ -156,7 +156,7 @@ func TestDelete_Errors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := syntheticmonitor.NewDeleter(tt.client).Delete(t.Context(), []pointer.DeletePointer{tt.dp})
+			err := monitor.NewDeleter(tt.client).Delete(t.Context(), []pointer.DeletePointer{tt.dp})
 
 			assert.Error(t, err)
 			assert.Equal(t, tt.wantDeleteCalls, tt.client.deleteCalls)
@@ -167,7 +167,7 @@ func TestDelete_Errors(t *testing.T) {
 func TestDeleteAll_DeletesAllMonitors(t *testing.T) {
 	c := &fakeDeleteClient{listResponse: listOf(`{"id":"mon-1"}`, `{"id":"mon-2"}`)}
 
-	err := syntheticmonitor.NewDeleter(c).DeleteAll(t.Context())
+	err := monitor.NewDeleter(c).DeleteAll(t.Context())
 
 	require.NoError(t, err)
 	assert.Equal(t, []synthetic.ListMonitorsOptions{{}}, c.listCalls)
@@ -180,7 +180,7 @@ func TestDeleteAll_NotFound_IsTreatedAsAlreadyDeleted(t *testing.T) {
 		deleteErrs:   map[string]error{"mon-1": notFoundErr()},
 	}
 
-	err := syntheticmonitor.NewDeleter(c).DeleteAll(t.Context())
+	err := monitor.NewDeleter(c).DeleteAll(t.Context())
 
 	require.NoError(t, err)
 }
@@ -191,7 +191,7 @@ func TestDeleteAll_ContinuesAfterFailedDeletion(t *testing.T) {
 		deleteErrs:   map[string]error{"mon-1": badRequestErr()},
 	}
 
-	err := syntheticmonitor.NewDeleter(c).DeleteAll(t.Context())
+	err := monitor.NewDeleter(c).DeleteAll(t.Context())
 
 	assert.ErrorContains(t, err, "failed to delete 1 synthetic monitor(s)")
 	assert.Equal(t, []string{"mon-1", "mon-2"}, c.deleteCalls)
@@ -207,7 +207,7 @@ func TestDeleteAll_ListErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := syntheticmonitor.NewDeleter(tt.client).DeleteAll(t.Context())
+			err := monitor.NewDeleter(tt.client).DeleteAll(t.Context())
 
 			assert.Error(t, err)
 			assert.Empty(t, tt.client.deleteCalls)

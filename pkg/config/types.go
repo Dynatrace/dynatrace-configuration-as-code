@@ -28,16 +28,16 @@ const (
 	SegmentID               TypeID = "segment"
 	ServiceLevelObjectiveID TypeID = "slo-v2"
 	CredentialVaultID       TypeID = "credential-vault-v2" //nolint:gosec
-	SyntheticMonitorID      TypeID = "synthetic-monitor-v2"
-	SyntheticLocationID     TypeID = "synthetic-location-v2"
+	SyntheticTypeID         TypeID = "synthetic-v2"
 )
 
+// ConfigsIdentifiedByName contains the coordinate types of configs that are identified by their name.
 var ConfigsIdentifiedByName = map[string]bool{
 	// The credential vault API doesn't support externalIDs.
 	// Therefore, we go with the name, which is actually not unique but aligned with V1
 	string(CredentialVaultID): true,
 	// Synthetic locations don't support externalIDs.
-	string(SyntheticLocationID): true,
+	string(SyntheticLocation): true,
 }
 
 var _ Type = SettingsType{}
@@ -221,14 +221,21 @@ func (CredentialVault) ID() TypeID {
 	return CredentialVaultID
 }
 
-type SyntheticMonitor struct{}
+var _ Type = SyntheticType{}
 
-func (SyntheticMonitor) ID() TypeID {
-	return SyntheticMonitorID
+// SyntheticType represents any Dynatrace Platform synthetic resource.
+type SyntheticType struct {
+	Resource SyntheticResource
 }
 
-type SyntheticLocation struct{}
+// SyntheticResource defines which resource a SyntheticType is.
+type SyntheticResource string
 
-func (SyntheticLocation) ID() TypeID {
-	return SyntheticLocationID
+const (
+	SyntheticMonitor  SyntheticResource = "synthetic-v2-monitor"
+	SyntheticLocation SyntheticResource = "synthetic-v2-location"
+)
+
+func (SyntheticType) ID() TypeID {
+	return SyntheticTypeID
 }

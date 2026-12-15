@@ -1577,16 +1577,18 @@ configs:
 - id: monitor-config-id
   config:
     template: 'profile.json'
-  type: synthetic-monitor-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-monitor
 `,
 			wantConfigs: []config.Config{
 				{
 					Coordinate: coordinate.Coordinate{
 						Project:  "project",
-						Type:     "synthetic-monitor-v2",
+						Type:     "synthetic-v2-monitor",
 						ConfigId: "monitor-config-id",
 					},
-					Type:        config.SyntheticMonitor{},
+					Type:        config.SyntheticType{Resource: config.SyntheticMonitor},
 					Template:    template.NewInMemoryTemplate("profile.json", "{}"),
 					Parameters:  config.Parameters{},
 					Skip:        false,
@@ -1605,9 +1607,11 @@ configs:
 - id: monitor-config-id
   config:
     template: 'profile.json'
-  type: synthetic-monitor-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-monitor
 `,
-			wantErrorsContain: []string{"unknown config-type \"synthetic-monitor-v2\""},
+			wantErrorsContain: []string{"unknown config-type \"synthetic-v2\""},
 		},
 		{
 			name:             "Synthetic location v2 config with FF on",
@@ -1620,16 +1624,18 @@ configs:
   config:
     name: 'My location'
     template: 'profile.json'
-  type: synthetic-location-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-location
 `,
 			wantConfigs: []config.Config{
 				{
 					Coordinate: coordinate.Coordinate{
 						Project:  "project",
-						Type:     "synthetic-location-v2",
+						Type:     "synthetic-v2-location",
 						ConfigId: "location-config-id",
 					},
-					Type:     config.SyntheticLocation{},
+					Type:     config.SyntheticType{Resource: config.SyntheticLocation},
 					Template: template.NewInMemoryTemplate("profile.json", "{}"),
 					Parameters: config.Parameters{
 						"name": &value.ValueParameter{Value: "My location"},
@@ -1651,9 +1657,11 @@ configs:
   config:
     name: 'My location'
     template: 'profile.json'
-  type: synthetic-location-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-location
 `,
-			wantErrorsContain: []string{"unknown config-type \"synthetic-location-v2\""},
+			wantErrorsContain: []string{"unknown config-type \"synthetic-v2\""},
 		},
 		{
 			name:             "Synthetic location v2 config without name",
@@ -1665,7 +1673,9 @@ configs:
 - id: location-config-id
   config:
     template: 'profile.json'
-  type: synthetic-location-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-location
 `,
 			wantErrorsContain: []string{"missing parameter `name`"},
 		},

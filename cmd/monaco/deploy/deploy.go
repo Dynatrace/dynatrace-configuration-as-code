@@ -139,11 +139,11 @@ func loadProjects(ctx context.Context, fs afero.Fs, manifestPath string, man *ma
 
 type KindCoordinates map[string][]coordinate.Coordinate
 type KindCoordinatesPerEnvironment map[string]KindCoordinates
-type CoordinatesPerEnvironment map[string][]coordinate.Coordinate
+type configsPerEnvironment map[string][]config.Config
 
 func validateProjectsWithEnvironments(ctx context.Context, projects []project.Project, envs manifest.EnvironmentDefinitionsByName) error {
 	undefinedEnvironments := map[string]struct{}{}
-	platformCoordinatesPerEnvironment := CoordinatesPerEnvironment{}
+	platformConfigsPerEnvironment := configsPerEnvironment{}
 	for _, p := range projects {
 		for envName, cfgPerType := range p.Configs {
 			_, found := envs[envName]
@@ -152,12 +152,12 @@ func validateProjectsWithEnvironments(ctx context.Context, projects []project.Pr
 				continue
 			}
 
-			platformCoordinatesPerEnvironment[envName] = append(platformCoordinatesPerEnvironment[envName], collectPlatformCoordinates(cfgPerType)...)
+			platformConfigsPerEnvironment[envName] = append(platformConfigsPerEnvironment[envName], collectPlatformConfigs(cfgPerType)...)
 		}
 	}
 
 	errs := collectUndefinedEnvironmentErrors(undefinedEnvironments)
-	errs = append(errs, collectRequiresPlatformErrors(platformCoordinatesPerEnvironment, envs)...)
+	errs = append(errs, collectRequiresPlatformErrors(platformConfigsPerEnvironment, envs)...)
 	reporter := report.GetReporterFromContextOrDiscard(ctx)
 
 	for _, err := range errs {
@@ -167,8 +167,8 @@ func validateProjectsWithEnvironments(ctx context.Context, projects []project.Pr
 	return errors.Join(errs...)
 }
 
-func collectPlatformCoordinates(cfgPerType project.ConfigsPerType) []coordinate.Coordinate {
-	plaformCoordinates := []coordinate.Coordinate{}
+func collectPlatformConfigs(cfgPerType project.ConfigsPerType) []config.Config {
+	platformConfigs := []config.Config{}
 
 	for cfg := range cfgPerType.AllConfigs {
 		if cfg.Skip {
@@ -176,16 +176,16 @@ func collectPlatformCoordinates(cfgPerType project.ConfigsPerType) []coordinate.
 		}
 
 		if configRequiresPlatform(cfg) {
-			plaformCoordinates = append(plaformCoordinates, cfg.Coordinate)
+			platformConfigs = append(platformConfigs, cfg)
 		}
 	}
-	return plaformCoordinates
+	return platformConfigs
 }
 
 func configRequiresPlatform(c config.Config) bool {
 	switch c.Type.(type) {
 	case config.AutomationType, config.BucketType, config.DocumentType, config.Segment, config.ServiceLevelObjective, config.CredentialVault,
-		config.SyntheticMonitor, config.SyntheticLocation:
+		config.SyntheticType:
 		return true
 	default:
 		return false
@@ -200,40 +200,58 @@ func collectUndefinedEnvironmentErrors(undefinedEnvironments map[string]struct{}
 	return errs
 }
 
-func collectRequiresPlatformErrors(platformCoordinatesPerEnvironment CoordinatesPerEnvironment, envs manifest.EnvironmentDefinitionsByName) []error {
+func collectRequiresPlatformErrors(platformConfigsPerEnvironment configsPerEnvironment, envs manifest.EnvironmentDefinitionsByName) []error {
 	errs := []error{}
-	for envName, coordinates := range platformCoordinatesPerEnvironment {
+	for envName, configs := range platformConfigsPerEnvironment {
 		env, found := envs[envName]
 		if !found || env.HasPlatformCredentials() {
 			continue
 		}
 
-		if len(coordinates) > 0 {
-			exampleCoordinate := coordinates[0]
+		if len(configs) > 0 {
+			exampleCoordinate := configs[0].Coordinate
 			errs = append(errs, fmt.Errorf("environment %q is not configured to access platform, but at least one configuration (e.g. %q) requires it", envName, exampleCoordinate))
-			errs = append(errs, collectClassicAlternativeErrors(envName, coordinates)...)
+			errs = append(errs, collectClassicAlternativeErrors(envName, configs)...)
 		}
 	}
 	return errs
 }
 
-var classicAlternativesOfPlatformTypes = map[string]string{
-	string(config.SyntheticMonitorID):  api.SyntheticMonitor,
-	string(config.SyntheticLocationID): api.SyntheticLocation,
-	string(config.CredentialVaultID):   api.CredentialVault,
+// classicAlternative returns the classic API that manages the same objects as the platform type t.
+func classicAlternative(t config.Type) (string, bool) {
+	switch t := t.(type) {
+	case config.CredentialVault:
+		return api.CredentialVault, true
+	case config.SyntheticType:
+		switch t.Resource {
+		case config.SyntheticMonitor:
+			return api.SyntheticMonitor, true
+		case config.SyntheticLocation:
+			return api.SyntheticLocation, true
+		}
+	}
+	return "", false
+}
+
+func describeType(t config.Type) string {
+	if s, ok := t.(config.SyntheticType); ok {
+		return fmt.Sprintf("%q with resource %q", s.ID(), s.Resource)
+	}
+	return fmt.Sprintf("%q", t.ID())
 }
 
 // collectClassicAlternativeErrors returns one error per platform type that has a classic API alternative, pointing Dynatrace Managed users to it.
-func collectClassicAlternativeErrors(envName string, coordinates []coordinate.Coordinate) []error {
+func collectClassicAlternativeErrors(envName string, configs []config.Config) []error {
 	var errs []error
 	reportedTypes := map[string]struct{}{}
-	for _, c := range coordinates {
-		classicAPI, hasClassicAlternative := classicAlternativesOfPlatformTypes[c.Type]
-		if _, reported := reportedTypes[c.Type]; !hasClassicAlternative || reported {
+	for _, c := range configs {
+		classicAPI, hasClassicAlternative := classicAlternative(c.Type)
+		typeDescription := describeType(c.Type)
+		if _, reported := reportedTypes[typeDescription]; !hasClassicAlternative || reported {
 			continue
 		}
-		reportedTypes[c.Type] = struct{}{}
-		errs = append(errs, fmt.Errorf("configuration %q requires platform credentials for environment %q. Type %q isn't supported on Dynatrace Managed, use \"api: %s\" instead", c, envName, c.Type, classicAPI))
+		reportedTypes[typeDescription] = struct{}{}
+		errs = append(errs, fmt.Errorf("configuration %q requires platform credentials for environment %q. Type %s isn't supported on Dynatrace Managed, use \"api: %s\" instead", c.Coordinate, envName, typeDescription, classicAPI))
 	}
 	return errs
 }

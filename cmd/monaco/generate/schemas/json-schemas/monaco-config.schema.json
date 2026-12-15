@@ -41,7 +41,7 @@
             "oneOf": [
               {
                 "type": "string",
-                "description": "Shorthand for a classic Config API type name, or one of the special types: bucket, segment, slo-v2, credential-vault-v2, synthetic-monitor-v2, synthetic-location-v2"
+                "description": "Shorthand for a classic Config API type name, or one of the special types: bucket, segment, slo-v2, credential-vault-v2"
               },
               {
                 "type": "object",
@@ -195,6 +195,32 @@
                     },
                     "required": [
                       "document"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "properties": {
+                      "synthetic-v2": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "type": "string",
+                            "enum": [
+                              "synthetic-v2-monitor",
+                              "synthetic-v2-location"
+                            ],
+                            "description": "The synthetic resource type."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "resource"
+                        ],
+                        "description": "A Dynatrace Platform synthetic resource."
+                      }
+                    },
+                    "required": [
+                      "synthetic-v2"
                     ],
                     "additionalProperties": false
                   }
