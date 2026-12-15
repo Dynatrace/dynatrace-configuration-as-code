@@ -22,16 +22,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v2"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/synthetic"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/featureflags"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/client"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/parameter/value"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/test/internal/monaco"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/test/internal/runner"
 )
@@ -127,12 +131,53 @@ func TestSyntheticV2(t *testing.T) {
 			}, 5*time.Second, time.Second)
 
 			// the delete file identifies the monitor by its coordinate (externalId) and the location by its name
-			deleteViaGeneratedDeleteFile(t, fs, "monitor", testContext.Suffix)
+			deleteViaGeneratedDeleteFile(t, fs, manifestPath, environment, "monitor", testContext.Suffix)
 
 			require.EventuallyWithT(t, func(c *assert.CollectT) {
 				assert.Empty(c, monitorIDsByName(t, clients, monitorName))
 				assert.Empty(c, locationIDsByName(t, clients, locationName))
 			}, 10*time.Second, time.Second)
+		})
+	})
+
+	t.Run("Downloaded monitors and locations reference each other and can be deployed again", func(t *testing.T) {
+		runner.Run(t, configFolder, runnerOptions(), func(fs afero.Fs, testContext runner.TestContext) {
+			clients := createClients(t, fs)
+			monitorName := "Single HTTP Monitor_" + testContext.Suffix
+			locationName := "Single Monitor Location_" + testContext.Suffix
+
+			deploy(t, fs, "monitor")
+			var monitorID, locationID string
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				monitorIDs := monitorIDsByName(t, clients, monitorName)
+				locationIDs := locationIDsByName(t, clients, locationName)
+				require.Len(c, monitorIDs, 1)
+				require.Len(c, locationIDs, 1)
+				monitorID, locationID = monitorIDs[0], locationIDs[0]
+			}, 10*time.Second, time.Second)
+
+			downloadedManifest := downloadSyntheticV2(t, fs, testContext.Suffix)
+			downloaded := downloadedConfigsByOriginObjectID(t, fs, downloadedManifest)
+			require.Contains(t, downloaded, monitorID)
+			require.Contains(t, downloaded, locationID)
+			monitor, location := downloaded[monitorID], downloaded[locationID]
+
+			assert.Equal(t, monitorName, templateName(t, monitor))
+			assert.Equal(t, &value.ValueParameter{Value: locationName}, location.Parameters[config.NameParameter])
+			assert.Contains(t, monitor.References(), location.Coordinate, "the monitor must reference the downloaded location")
+
+			// The environment is shared, so only the configs of this test are deployed again.
+			keepOnlyDownloadedConfigs(t, fs, filepath.Join(filepath.Dir(downloadedManifest.path), downloadedManifest.project), monitorID, locationID)
+			// Deploying the downloaded monitor changes its externalId, as it is derived from the new coordinate.
+			// The runner's cleanup uses the original coordinate, so the downloaded project must be deleted explicitly.
+			defer deleteViaGeneratedDeleteFile(t, fs, downloadedManifest.path, downloadedManifest.environment, downloadedManifest.project, "downloaded-"+testContext.Suffix)
+
+			require.NoError(t, monaco.Run(t, fs, fmt.Sprintf("monaco deploy %s --environment=%s --project=%s --verbose", downloadedManifest.path, downloadedManifest.environment, downloadedManifest.project)))
+			time.Sleep(5 * time.Second)
+
+			// both objects are updated in place via their originObjectId, no duplicates are created
+			assert.Equal(t, []string{monitorID}, monitorIDsByName(t, clients, monitorName))
+			assert.Equal(t, []string{locationID}, locationIDsByName(t, clients, locationName))
 		})
 	})
 
@@ -171,17 +216,85 @@ func deploy(t *testing.T, fs afero.Fs, project string) {
 	require.NoError(t, err)
 }
 
-func deleteViaGeneratedDeleteFile(t *testing.T, fs afero.Fs, project, suffix string) {
+func deleteViaGeneratedDeleteFile(t *testing.T, fs afero.Fs, manifest, env, project, suffix string) {
 	t.Helper()
 	deleteFile := "delete-" + suffix + ".yaml"
-	absManifestPath, err := filepath.Abs(manifestPath)
+	absManifestPath, err := filepath.Abs(manifest)
 	require.NoError(t, err)
 
-	err = monaco.Run(t, fs, fmt.Sprintf("monaco generate deletefile %s --file %s --project %s --environment %s", absManifestPath, deleteFile, project, environment))
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco generate deletefile %s --file %s --project %s --environment %s", absManifestPath, deleteFile, project, env))
 	require.NoError(t, err)
 
-	err = monaco.Run(t, fs, fmt.Sprintf("monaco delete --manifest %s --file %s --environment %s --verbose", manifestPath, deleteFile, environment))
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco delete --manifest %s --file %s --environment %s --verbose", manifest, deleteFile, env))
 	require.NoError(t, err)
+}
+
+type downloadedManifest struct {
+	path, environment, project string
+}
+
+// downloadSyntheticV2 downloads only Synthetic V2 configs. The downloaded manifest names both its environment and its project "<project>_<environment>".
+func downloadSyntheticV2(t *testing.T, fs afero.Fs, suffix string) downloadedManifest {
+	t.Helper()
+	outputFolder, err := filepath.Abs("download-" + suffix)
+	require.NoError(t, err)
+
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco download --manifest=%s --environment=%s --project=synthetic --only-synthetic-monitor-v2 --only-synthetic-location-v2 --output-folder=%s --verbose", manifestPath, environment, outputFolder))
+	require.NoError(t, err)
+
+	name := "synthetic_" + environment
+	return downloadedManifest{path: filepath.Join(outputFolder, "manifest.yaml"), environment: name, project: name}
+}
+
+func templateName(t *testing.T, c config.Config) string {
+	t.Helper()
+	content, err := c.Template.Content()
+	require.NoError(t, err)
+
+	var payload struct {
+		Name string `json:"name"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(content), &payload))
+	return payload.Name
+}
+
+func downloadedConfigsByOriginObjectID(t *testing.T, fs afero.Fs, downloaded downloadedManifest) map[string]config.Config {
+	t.Helper()
+	man := runner.LoadManifest(t, fs, downloaded.path, downloaded.environment)
+	configs := map[string]config.Config{}
+	for _, p := range runner.LoadProjects(t, fs, downloaded.path, man) {
+		p.ForEveryConfigInEnvironmentDo(downloaded.environment, func(c config.Config) {
+			configs[c.OriginObjectId] = c
+		})
+	}
+	return configs
+}
+
+// keepOnlyDownloadedConfigs removes all downloaded configs except the ones with the given originObjectIds from the project.
+func keepOnlyDownloadedConfigs(t *testing.T, fs afero.Fs, projectFolder string, originObjectIDs ...string) {
+	t.Helper()
+	for _, typeFolder := range []string{string(config.SyntheticMonitorID), string(config.SyntheticLocationID)} {
+		configFile := filepath.Join(projectFolder, typeFolder, "config.yaml")
+		content, err := afero.ReadFile(fs, configFile)
+		require.NoError(t, err)
+
+		var parsed struct {
+			Configs []map[string]any `yaml:"configs"`
+		}
+		require.NoError(t, yaml.Unmarshal(content, &parsed))
+
+		parsed.Configs = slices.DeleteFunc(parsed.Configs, func(c map[string]any) bool {
+			// originObjectId is nested in the "config" block of each entry.
+			definition, _ := c["config"].(map[any]any)
+			originObjectID, _ := definition["originObjectId"].(string)
+			return !slices.Contains(originObjectIDs, originObjectID)
+		})
+		require.NotEmpty(t, parsed.Configs, "no config with the given originObjectIds found in %s", configFile)
+
+		filtered, err := yaml.Marshal(parsed)
+		require.NoError(t, err)
+		require.NoError(t, afero.WriteFile(fs, configFile, filtered, 0644))
+	}
 }
 
 func createClients(t *testing.T, fs afero.Fs) *client.ClientSet {
