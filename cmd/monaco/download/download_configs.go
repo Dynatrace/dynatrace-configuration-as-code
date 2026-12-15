@@ -254,55 +254,17 @@ func prepareDownloadables(apisToDownload api.APIs, opts downloadConfigsOptions, 
 		downloadables = append(downloadables, settings.NewDownloadAPI(clientSet.SettingsClient, settings.DefaultSettingsFilters, opts.specificSchemas, opts.auth.HasPlatformCredentials(), opts.adminAccess))
 	}
 
-	if opts.onlyOptions.ShouldDownload(OnlyAutomationFlag) {
-		if opts.auth.HasPlatformCredentials() {
-			downloadables = append(downloadables, automation.NewDownloadAPI(clientSet.AutClient))
-		} else if opts.onlyOptions.IsSingleOption(OnlyAutomationFlag) {
-			return nil, errors.New("can't download automation resources: no platform credentials configured")
-		} else {
-			log.Warn(oAuthSkipMsg, "automation resources")
-		}
+	platformDownloadables, err := preparePlatformDownloadables(opts, []platformResource{
+		{OnlyAutomationFlag, "automation resources", func() resource.Downloadable { return automation.NewDownloadAPI(clientSet.AutClient) }},
+		{OnlyBucketsFlag, "Grail buckets", func() resource.Downloadable { return bucket.NewDownloadAPI(clientSet.BucketClient) }},
+		{OnlyDocumentsFlag, "documents", func() resource.Downloadable { return document.NewDownloadAPI(clientSet.DocumentClient) }},
+		{OnlySegmentsFlag, "segments", func() resource.Downloadable { return segment.NewDownloadAPI(clientSet.SegmentClient) }},
+		{OnlySloV2Flag, "SLO-V2", func() resource.Downloadable { return slo.NewDownloadAPI(clientSet.ServiceLevelObjectiveClient) }},
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	if opts.onlyOptions.ShouldDownload(OnlyBucketsFlag) {
-		if opts.auth.HasPlatformCredentials() {
-			downloadables = append(downloadables, bucket.NewDownloadAPI(clientSet.BucketClient))
-		} else if opts.onlyOptions.IsSingleOption(OnlyBucketsFlag) {
-			return nil, errors.New("can't download buckets: no platform credentials configured")
-		} else {
-			log.Warn(oAuthSkipMsg, "Grail buckets")
-		}
-	}
-
-	if opts.onlyOptions.ShouldDownload(OnlyDocumentsFlag) {
-		if opts.auth.HasPlatformCredentials() {
-			downloadables = append(downloadables, document.NewDownloadAPI(clientSet.DocumentClient))
-		} else if opts.onlyOptions.IsSingleOption(OnlyDocumentsFlag) {
-			return nil, errors.New("can't download documents: no platform credentials configured")
-		} else {
-			log.Warn(oAuthSkipMsg, "documents")
-		}
-	}
-
-	if opts.onlyOptions.ShouldDownload(OnlySegmentsFlag) {
-		if opts.auth.HasPlatformCredentials() {
-			downloadables = append(downloadables, segment.NewDownloadAPI(clientSet.SegmentClient))
-		} else if opts.onlyOptions.IsSingleOption(OnlySegmentsFlag) {
-			return nil, errors.New("can't download segment resources: no platform credentials configured")
-		} else {
-			log.Warn(oAuthSkipMsg, "segments")
-		}
-	}
-
-	if opts.onlyOptions.ShouldDownload(OnlySloV2Flag) {
-		if opts.auth.HasPlatformCredentials() {
-			downloadables = append(downloadables, slo.NewDownloadAPI(clientSet.ServiceLevelObjectiveClient))
-		} else if opts.onlyOptions.IsSingleOption(OnlySloV2Flag) {
-			return nil, fmt.Errorf("can't download %s resources: no platform credentials configured", config.ServiceLevelObjectiveID)
-		} else {
-			log.Warn(oAuthSkipMsg, "SLO-V2")
-		}
-	}
+	downloadables = append(downloadables, platformDownloadables...)
 
 	return append(downloadables, syntheticDownloadables...), nil
 }
@@ -312,21 +274,27 @@ func prepareSyntheticV2Downloadables(opts downloadConfigsOptions, clientSet *cli
 		return nil, nil
 	}
 
-	var downloadables []resource.Downloadable
-	if opts.onlyOptions.ShouldDownload(OnlySyntheticMonitorV2Flag) {
-		d, err := platformDownloadable(opts, OnlySyntheticMonitorV2Flag, config.SyntheticMonitorID, func() resource.Downloadable {
+	return preparePlatformDownloadables(opts, []platformResource{
+		{OnlySyntheticMonitorV2Flag, string(config.SyntheticMonitorID), func() resource.Downloadable {
 			return syntheticmonitor.NewDownloadAPI(clientSet.SyntheticMonitorClient)
-		})
-		if err != nil {
-			return nil, err
-		}
-		downloadables = append(downloadables, d...)
-	}
-
-	if opts.onlyOptions.ShouldDownload(OnlySyntheticLocationV2Flag) {
-		d, err := platformDownloadable(opts, OnlySyntheticLocationV2Flag, config.SyntheticLocationID, func() resource.Downloadable {
+		}},
+		{OnlySyntheticLocationV2Flag, string(config.SyntheticLocationID), func() resource.Downloadable {
 			return syntheticlocation.NewDownloadAPI(clientSet.SyntheticLocationClient)
-		})
+		}},
+	})
+}
+
+// platformResource is a resource that can only be downloaded with platform credentials.
+type platformResource struct {
+	flag            OnlyFlag
+	displayName     string
+	newDownloadable func() resource.Downloadable
+}
+
+func preparePlatformDownloadables(opts downloadConfigsOptions, resources []platformResource) ([]resource.Downloadable, error) {
+	var downloadables []resource.Downloadable
+	for _, r := range resources {
+		d, err := platformDownloadable(opts, r)
 		if err != nil {
 			return nil, err
 		}
@@ -335,15 +303,19 @@ func prepareSyntheticV2Downloadables(opts downloadConfigsOptions, clientSet *cli
 	return downloadables, nil
 }
 
-// platformDownloadable returns no downloadable if platform credentials are missing, and an error if the given flag is the only one set.
-func platformDownloadable(opts downloadConfigsOptions, flag OnlyFlag, typeID config.TypeID, newDownloadable func() resource.Downloadable) ([]resource.Downloadable, error) {
+// platformDownloadable returns no downloadable if the resource isn't selected or platform credentials are missing,
+// and an error if platform credentials are missing and its flag is the only one set.
+func platformDownloadable(opts downloadConfigsOptions, r platformResource) ([]resource.Downloadable, error) {
+	if !opts.onlyOptions.ShouldDownload(r.flag) {
+		return nil, nil
+	}
 	if opts.auth.HasPlatformCredentials() {
-		return []resource.Downloadable{newDownloadable()}, nil
+		return []resource.Downloadable{r.newDownloadable()}, nil
 	}
-	if opts.onlyOptions.IsSingleOption(flag) {
-		return nil, fmt.Errorf("can't download %s resources: no platform credentials configured", typeID)
+	if opts.onlyOptions.IsSingleOption(r.flag) {
+		return nil, fmt.Errorf("can't download %s: no platform credentials configured", r.displayName)
 	}
-	log.Warn(oAuthSkipMsg, typeID)
+	log.Warn(oAuthSkipMsg, r.displayName)
 	return nil, nil
 }
 
