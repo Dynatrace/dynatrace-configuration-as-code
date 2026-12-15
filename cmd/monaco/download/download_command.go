@@ -50,11 +50,14 @@ const (
 	OnlyBucketsFlag    OnlyFlag = "only-buckets"
 	OnlySloV2Flag      OnlyFlag = "only-slo-v2"
 	OnlySegmentsFlag   OnlyFlag = "only-segments"
+
+	OnlySyntheticMonitorV2Flag  OnlyFlag = "only-synthetic-monitor-v2"
+	OnlySyntheticLocationV2Flag OnlyFlag = "only-synthetic-location-v2"
 )
 
 func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 	var f downloadCmdOptions
-	var onlySettings, onlyApis, onlySegments, onlySloV2, onlyDocuments, onlyBuckets, onlyAutomation, adminAccess bool
+	var onlySettings, onlyApis, onlySegments, onlySloV2, onlyDocuments, onlyBuckets, onlyAutomation, onlySyntheticMonitorV2, onlySyntheticLocationV2, adminAccess bool
 
 	platformTokenAddendum := ""
 	if featureflags.PlatformToken.Enabled() {
@@ -92,6 +95,10 @@ func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 				OnlyDocumentsFlag:  onlyDocuments,
 				OnlyBucketsFlag:    onlyBuckets,
 				OnlyAutomationFlag: onlyAutomation,
+			}
+			if featureflags.SyntheticV2.Enabled() {
+				f.onlyOptions[OnlySyntheticMonitorV2Flag] = onlySyntheticMonitorV2
+				f.onlyOptions[OnlySyntheticLocationV2Flag] = onlySyntheticLocationV2
 			}
 
 			if f.environmentURL != "" {
@@ -132,6 +139,10 @@ func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&onlyBuckets, OnlyBucketsFlag, false, "Only download buckets")
 	cmd.Flags().BoolVar(&onlySegments, OnlySegmentsFlag, false, "Only download segment configurations")
 	cmd.Flags().BoolVar(&onlySloV2, OnlySloV2Flag, false, fmt.Sprintf("Only download %s configurations", config.ServiceLevelObjectiveID))
+	if featureflags.SyntheticV2.Enabled() {
+		cmd.Flags().BoolVar(&onlySyntheticMonitorV2, OnlySyntheticMonitorV2Flag, false, fmt.Sprintf("Only download %s configurations", config.SyntheticMonitorID))
+		cmd.Flags().BoolVar(&onlySyntheticLocationV2, OnlySyntheticLocationV2Flag, false, fmt.Sprintf("Only download %s configurations", config.SyntheticLocationID))
+	}
 	cmd.Flags().BoolVar(&adminAccess, AdminAccessFlag, false, "Download OpenPipeline resources of all owners, not just the current user's")
 
 	// combinations

@@ -41,6 +41,8 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/segment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/settings"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/slo"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
 )
 
 type downloadCmdOptions struct {
@@ -161,7 +163,8 @@ func doDownloadConfigs(ctx context.Context, fs afero.Fs, clientSet *client.Clien
 		// We would need quite a huge refactoring to support Classic- and Automation-APIS here.
 		// Automation and Buckets already also does what we do here, but does set custom {{.variables}} that we can't easily escape here.
 		// To fix this, it might be better do extract the variables at a later place instead of doing it before.
-		if c.Type.ID() == config.ClassicApiTypeID || c.Type.ID() == config.AutomationTypeID || c.Type.ID() == config.BucketTypeID {
+		if c.Type.ID() == config.ClassicApiTypeID || c.Type.ID() == config.AutomationTypeID || c.Type.ID() == config.BucketTypeID ||
+			c.Type.ID() == config.SyntheticLocationID {
 			continue
 		}
 
@@ -226,6 +229,15 @@ const authSkipMsg = "Skipped downloading %s due to missing access token"
 
 func prepareDownloadables(apisToDownload api.APIs, opts downloadConfigsOptions, clientSet *client.ClientSet) ([]resource.Downloadable, error) {
 	downloadables := make([]resource.Downloadable, 0)
+
+	syntheticDownloadables, err := prepareSyntheticV2Downloadables(opts, clientSet)
+	if err != nil {
+		return nil, err
+	}
+	// If V2 is configured, don't download the V1
+	if len(syntheticDownloadables) > 0 {
+		apisToDownload = apisToDownload.Filter(isClassicSyntheticAPI)
+	}
 
 	if opts.onlyOptions.ShouldDownload(OnlyApisFlag) {
 		if opts.auth.AccessToken != nil {
@@ -292,7 +304,52 @@ func prepareDownloadables(apisToDownload api.APIs, opts downloadConfigsOptions, 
 		}
 	}
 
+	return append(downloadables, syntheticDownloadables...), nil
+}
+
+func prepareSyntheticV2Downloadables(opts downloadConfigsOptions, clientSet *client.ClientSet) ([]resource.Downloadable, error) {
+	if !featureflags.SyntheticV2.Enabled() {
+		return nil, nil
+	}
+
+	var downloadables []resource.Downloadable
+	if opts.onlyOptions.ShouldDownload(OnlySyntheticMonitorV2Flag) {
+		d, err := platformDownloadable(opts, OnlySyntheticMonitorV2Flag, config.SyntheticMonitorID, func() resource.Downloadable {
+			return syntheticmonitor.NewDownloadAPI(clientSet.SyntheticMonitorClient)
+		})
+		if err != nil {
+			return nil, err
+		}
+		downloadables = append(downloadables, d...)
+	}
+
+	if opts.onlyOptions.ShouldDownload(OnlySyntheticLocationV2Flag) {
+		d, err := platformDownloadable(opts, OnlySyntheticLocationV2Flag, config.SyntheticLocationID, func() resource.Downloadable {
+			return syntheticlocation.NewDownloadAPI(clientSet.SyntheticLocationClient)
+		})
+		if err != nil {
+			return nil, err
+		}
+		downloadables = append(downloadables, d...)
+	}
 	return downloadables, nil
+}
+
+// platformDownloadable returns no downloadable if platform credentials are missing, and an error if the given flag is the only one set.
+func platformDownloadable(opts downloadConfigsOptions, flag OnlyFlag, typeID config.TypeID, newDownloadable func() resource.Downloadable) ([]resource.Downloadable, error) {
+	if opts.auth.HasPlatformCredentials() {
+		return []resource.Downloadable{newDownloadable()}, nil
+	}
+	if opts.onlyOptions.IsSingleOption(flag) {
+		return nil, fmt.Errorf("can't download %s resources: no platform credentials configured", typeID)
+	}
+	log.Warn(oAuthSkipMsg, typeID)
+	return nil, nil
+}
+
+// isClassicSyntheticAPI matches the classic APIs that manage the same objects as the Synthetic V2 types.
+func isClassicSyntheticAPI(a api.API) bool {
+	return a.ID == api.SyntheticMonitor || a.ID == api.SyntheticLocation
 }
 
 func copyConfigs(dest, src project.ConfigsPerType) {
