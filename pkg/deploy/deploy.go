@@ -50,8 +50,9 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/segment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/settings"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/slo"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/location"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 // DeployConfigsOptions defines additional options used by DeployConfigs
@@ -153,8 +154,10 @@ func createDeployables(clientSet *client.ClientSet) resource.Deployables {
 		config.DocumentTypeID:          document.NewDeployAPI(clientSet.DocumentClient),
 		config.BucketTypeID:            bucket.NewDeployAPI(clientSet.BucketClient),
 		config.CredentialVaultID:       credentialvault.NewDeployAPI(clientSet.CredentialVaultClient),
-		config.SyntheticMonitorID:      syntheticmonitor.NewDeployAPI(clientSet.SyntheticMonitorClient),
-		config.SyntheticLocationID:     syntheticlocation.NewDeployAPI(clientSet.SyntheticLocationClient),
+		config.SyntheticTypeID: synthetic.NewDeployAPI(
+			monitor.NewDeployAPI(clientSet.SyntheticMonitorClient),
+			location.NewDeployAPI(clientSet.SyntheticLocationClient),
+		),
 	}
 }
 

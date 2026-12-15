@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"
@@ -47,12 +47,12 @@ func NewDownloadAPI(source DownloadSource) *DownloadAPI {
 }
 
 func (a DownloadAPI) Download(ctx context.Context, projectName string) (project.ConfigsPerType, error) {
-	log.InfoContext(ctx, "Downloading %s", config.SyntheticLocationID)
-	logger := log.With(log.TypeAttr(config.SyntheticLocationID))
+	log.InfoContext(ctx, "Downloading synthetic locations")
+	logger := log.With(log.TypeAttr(config.SyntheticLocation))
 
 	locations, err := listPrivateLocations(ctx, a.source)
 	if err != nil {
-		logger.With(log.ErrorAttr(err)).ErrorContext(ctx, "Failed to fetch the list of existing %s configs: %v", config.SyntheticLocationID, err)
+		logger.With(log.ErrorAttr(err)).ErrorContext(ctx, "Failed to fetch the list of existing synthetic locations: %v", err)
 		return nil, nil
 	}
 
@@ -66,7 +66,7 @@ func (a DownloadAPI) Download(ctx context.Context, projectName string) (project.
 		configs = append(configs, c)
 	}
 
-	return project.ConfigsPerType{string(config.SyntheticLocationID): configs}, nil
+	return project.ConfigsPerType{string(config.SyntheticLocation): configs}, nil
 }
 
 func (a DownloadAPI) downloadLocation(ctx context.Context, projectName, id string) (config.Config, error) {
@@ -100,11 +100,11 @@ func createConfig(projectName, id string, data []byte) (config.Config, error) {
 		Template: template.NewInMemoryTemplate(id, string(jsonRaw)),
 		Coordinate: coordinate.Coordinate{
 			Project:  projectName,
-			Type:     string(config.SyntheticLocationID),
+			Type:     string(config.SyntheticLocation),
 			ConfigId: id,
 		},
 		OriginObjectId: id,
-		Type:           config.SyntheticLocation{},
+		Type:           config.SyntheticType{Resource: config.SyntheticLocation},
 		Parameters:     config.Parameters{config.NameParameter: &value.ValueParameter{Value: name}},
 	}, nil
 }

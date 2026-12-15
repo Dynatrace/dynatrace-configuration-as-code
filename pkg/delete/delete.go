@@ -36,8 +36,8 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/segment"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/settings"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/slo"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticlocation"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/location"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 type Deleter interface {
@@ -172,14 +172,14 @@ func clientSetToDeleters(clients client.ClientSet) Deleters {
 		deleterForConfigType[string(config.CredentialVaultID)] = credentialvault.NewDeleter(clients.CredentialVaultClient)
 	}
 
-	deleterForConfigType[string(config.SyntheticMonitorID)] = nil
+	deleterForConfigType[string(config.SyntheticMonitor)] = nil
 	if featureflags.SyntheticV2.Enabled() && clients.SyntheticMonitorClient != nil {
-		deleterForConfigType[string(config.SyntheticMonitorID)] = syntheticmonitor.NewDeleter(clients.SyntheticMonitorClient)
+		deleterForConfigType[string(config.SyntheticMonitor)] = monitor.NewDeleter(clients.SyntheticMonitorClient)
 	}
 
-	deleterForConfigType[string(config.SyntheticLocationID)] = nil
+	deleterForConfigType[string(config.SyntheticLocation)] = nil
 	if featureflags.SyntheticV2.Enabled() && clients.SyntheticLocationClient != nil {
-		deleterForConfigType[string(config.SyntheticLocationID)] = syntheticlocation.NewDeleter(clients.SyntheticLocationClient)
+		deleterForConfigType[string(config.SyntheticLocation)] = location.NewDeleter(clients.SyntheticLocationClient)
 	}
 
 	var unknownTypeDeleter Deleter = nil

@@ -217,49 +217,84 @@ func Test_checkEnvironments_ClassicAlternativeHint(t *testing.T) {
 	envWithoutPlatform := manifest.EnvironmentDefinitionsByName{envID: {Name: envID}}
 
 	tests := []struct {
-		name        string
-		configType  config.Type
-		classicType string
+		name            string
+		configType      config.Type
+		coordinateType  string
+		wantDescription string
+		classicType     string
 	}{
-		{name: "synthetic monitor v2", configType: config.SyntheticMonitor{}, classicType: api.SyntheticMonitor},
-		{name: "synthetic location v2", configType: config.SyntheticLocation{}, classicType: api.SyntheticLocation},
-		{name: "credential vault v2", configType: config.CredentialVault{}, classicType: api.CredentialVault},
+		{
+			name:            "synthetic monitor v2",
+			configType:      config.SyntheticType{Resource: config.SyntheticMonitor},
+			coordinateType:  string(config.SyntheticMonitor),
+			wantDescription: `"synthetic-v2" with resource "synthetic-v2-monitor"`,
+			classicType:     api.SyntheticMonitor,
+		},
+		{
+			name:            "synthetic location v2",
+			configType:      config.SyntheticType{Resource: config.SyntheticLocation},
+			coordinateType:  string(config.SyntheticLocation),
+			wantDescription: `"synthetic-v2" with resource "synthetic-v2-location"`,
+			classicType:     api.SyntheticLocation,
+		},
+		{
+			name:            "credential vault v2",
+			configType:      config.CredentialVault{},
+			coordinateType:  string(config.CredentialVaultID),
+			wantDescription: `"credential-vault-v2"`,
+			classicType:     api.CredentialVault,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name+" without platform credentials points to the classic type", func(t *testing.T) {
-			typeID := string(tt.configType.ID())
 			// two configs of the same type must only produce a single hint
 			configs := []config.Config{
-				createConfigForTest("cfg-1", projectID, tt.configType),
-				createConfigForTest("cfg-2", projectID, tt.configType),
+				createConfigWithCoordinateTypeForTest("cfg-1", projectID, tt.coordinateType, tt.configType),
+				createConfigWithCoordinateTypeForTest("cfg-2", projectID, tt.coordinateType, tt.configType),
 			}
 			projects := []project.Project{{
 				Id:      projectID,
-				Configs: project.ConfigsPerTypePerEnvironments{envID: project.ConfigsPerType{typeID: configs}},
+				Configs: project.ConfigsPerTypePerEnvironments{envID: project.ConfigsPerType{tt.coordinateType: configs}},
 			}}
 
 			err := validateProjectsWithEnvironments(t.Context(), projects, envWithoutPlatform)
 
 			assert.ErrorContains(t, err, `environment "env1" is not configured to access platform`)
-			assert.ErrorContains(t, err, fmt.Sprintf(`Type %q isn't supported on Dynatrace Managed, use "api: %s" instead`, typeID, tt.classicType))
+			assert.ErrorContains(t, err, fmt.Sprintf(`Type %s isn't supported on Dynatrace Managed, use "api: %s" instead`, tt.wantDescription, tt.classicType))
 			assert.Equal(t, 1, strings.Count(err.Error(), "Dynatrace Managed"))
 		})
 	}
 }
 
 func Test_collectClassicAlternativeErrors_IgnoresTypesWithoutClassicAlternative(t *testing.T) {
-	coordinates := []coordinate.Coordinate{{Project: "p", Type: string(config.ServiceLevelObjectiveID), ConfigId: "slo"}}
+	configs := []config.Config{
+		createConfigForTest("slo", "p", config.ServiceLevelObjective{}),
+		createConfigForTest("dashboard", "p", config.DocumentType{Kind: config.DashboardKind, Labels: []string{"a"}}),
+	}
 
-	assert.Empty(t, collectClassicAlternativeErrors("env1", coordinates))
+	assert.Empty(t, collectClassicAlternativeErrors("env1", configs))
+}
+
+func Test_collectClassicAlternativeErrors_OneHintPerSyntheticResource(t *testing.T) {
+	configs := []config.Config{
+		createConfigWithCoordinateTypeForTest("monitor", "p", string(config.SyntheticMonitor), config.SyntheticType{Resource: config.SyntheticMonitor}),
+		createConfigWithCoordinateTypeForTest("location", "p", string(config.SyntheticLocation), config.SyntheticType{Resource: config.SyntheticLocation}),
+	}
+
+	assert.Len(t, collectClassicAlternativeErrors("env1", configs), 2)
 }
 
 func createConfigForTest(configId, project string, configType config.Type) config.Config {
+	return createConfigWithCoordinateTypeForTest(configId, project, string(configType.ID()), configType)
+}
+
+func createConfigWithCoordinateTypeForTest(configId, project, coordinateType string, configType config.Type) config.Config {
 	return config.Config{
 		Template: template.NewInMemoryTemplate("a.json", ""),
 		Coordinate: coordinate.Coordinate{
 			Project:  project,
-			Type:     string(configType.ID()),
+			Type:     coordinateType,
 			ConfigId: configId,
 		},
 		Type: configType,

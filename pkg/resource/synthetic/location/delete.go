@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func (d Deleter) Delete(ctx context.Context, dps []pointer.DeletePointer) error 
 	if len(dps) == 0 {
 		return nil
 	}
-	slog.InfoContext(ctx, "Deleting synthetic locations", log.TypeAttr(config.SyntheticLocationID), slog.Int("count", len(dps)))
+	slog.InfoContext(ctx, "Deleting synthetic locations", log.TypeAttr(config.SyntheticLocation), slog.Int("count", len(dps)))
 
 	errCount := 0
 	for _, dp := range dps {
@@ -98,17 +98,17 @@ func (d Deleter) deleteByID(ctx context.Context, logger *slog.Logger, id string)
 
 // DeleteAll deletes all private locations. Public locations are never deleted.
 func (d Deleter) DeleteAll(ctx context.Context) error {
-	slog.InfoContext(ctx, "Deleting all synthetic locations", log.TypeAttr(config.SyntheticLocationID))
+	slog.InfoContext(ctx, "Deleting all synthetic locations", log.TypeAttr(config.SyntheticLocation))
 
 	locations, err := listPrivateLocations(ctx, d.source)
 	if err != nil {
-		slog.ErrorContext(ctx, "Failed to list synthetic locations", log.TypeAttr(config.SyntheticLocationID), log.ErrorAttr(err))
+		slog.ErrorContext(ctx, "Failed to list synthetic locations", log.TypeAttr(config.SyntheticLocation), log.ErrorAttr(err))
 		return err
 	}
 
 	errCount := 0
 	for _, l := range locations {
-		logger := slog.With(log.TypeAttr(config.SyntheticLocationID), slog.String("id", l.ID))
+		logger := slog.With(log.TypeAttr(config.SyntheticLocation), slog.String("id", l.ID))
 		if err := d.deleteByID(ctx, logger, l.ID); err != nil {
 			errCount++
 		}

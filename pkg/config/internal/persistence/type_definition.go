@@ -33,8 +33,6 @@ const (
 	SegmentType               = "segment"
 	ServiceLevelObjectiveType = "slo-v2"
 	CredentialVaultType       = "credential-vault-v2" //nolint:gosec
-	SyntheticMonitorV2Type    = "synthetic-monitor-v2"
-	SyntheticLocationV2Type   = "synthetic-location-v2"
 )
 
 type TypeDefinition struct {
@@ -62,6 +60,10 @@ type PermissionDefinition struct {
 
 type AutomationDefinition struct {
 	Resource config.AutomationResource `yaml:"resource" json:"resource"`
+}
+
+type SyntheticDefinition struct {
+	Resource config.SyntheticResource `yaml:"resource" json:"resource" mapstructure:"resource"`
 }
 
 type DocumentDefinition struct {
@@ -93,16 +95,6 @@ func (c *TypeDefinition) UnmarshalYAML(unmarshal func(any) error) error {
 				return fmt.Errorf("unknown config-type %q", str)
 			}
 			c.Type = config.CredentialVault{}
-		case SyntheticMonitorV2Type:
-			if !featureflags.SyntheticV2.Enabled() {
-				return fmt.Errorf("unknown config-type %q", str)
-			}
-			c.Type = config.SyntheticMonitor{}
-		case SyntheticLocationV2Type:
-			if !featureflags.SyntheticV2.Enabled() {
-				return fmt.Errorf("unknown config-type %q", str)
-			}
-			c.Type = config.SyntheticLocation{}
 		default:
 			c.Type = config.ClassicApiType{Api: str}
 		}
@@ -133,6 +125,9 @@ func (c *TypeDefinition) UnmarshalYAML(unmarshal func(any) error) error {
 		"settings":   c.parseSettingsType,
 		"automation": c.parseAutomation,
 		"document":   c.parseDocumentType,
+	}
+	if featureflags.SyntheticV2.Enabled() {
+		unmarshalers[string(config.SyntheticTypeID)] = c.parseSyntheticType
 	}
 
 	if unm, f := unmarshalers[ttype]; !f {
@@ -192,6 +187,16 @@ func (c *TypeDefinition) parseAutomation(a any) error {
 	return nil
 }
 
+func (c *TypeDefinition) parseSyntheticType(a any) error {
+	var r SyntheticDefinition
+	if err := mapstructure.Decode(a, &r); err != nil {
+		return fmt.Errorf("failed to unmarshal synthetic-type: %w", err)
+	}
+
+	c.Type = config.SyntheticType{Resource: r.Resource}
+	return nil
+}
+
 func (c *TypeDefinition) parseDocumentType(a any) error {
 	var r DocumentDefinition
 	err := mapstructure.Decode(a, &r)
@@ -243,6 +248,9 @@ func (c *TypeDefinition) Validate(apis map[string]struct{}) error {
 			return fmt.Errorf("unknown automation resource %q", t.Resource)
 		}
 
+	case config.SyntheticType:
+		return validateSyntheticResource(t.Resource)
+
 	case config.DocumentType:
 
 		if t.Kind == "" {
@@ -257,6 +265,17 @@ func (c *TypeDefinition) Validate(apis map[string]struct{}) error {
 	}
 
 	return nil
+}
+
+func validateSyntheticResource(r config.SyntheticResource) error {
+	switch r {
+	case "":
+		return errors.New("missing synthetic resource property")
+	case config.SyntheticMonitor, config.SyntheticLocation:
+		return nil
+	default:
+		return fmt.Errorf("unknown synthetic resource %q", r)
+	}
 }
 
 func (c *TypeDefinition) GetApiType() string {
@@ -277,10 +296,8 @@ func (c *TypeDefinition) GetApiType() string {
 		return string(t.ID())
 	case config.CredentialVault:
 		return string(t.ID())
-	case config.SyntheticMonitor:
-		return string(t.ID())
-	case config.SyntheticLocation:
-		return string(t.ID())
+	case config.SyntheticType:
+		return string(t.Resource)
 	}
 
 	return ""
@@ -346,11 +363,12 @@ func (c TypeDefinition) MarshalYAML() (any, error) {
 	case config.ServiceLevelObjective:
 		return ServiceLevelObjectiveType, nil
 
-	case config.SyntheticMonitor:
-		return SyntheticMonitorV2Type, nil
-
-	case config.SyntheticLocation:
-		return SyntheticLocationV2Type, nil
+	case config.SyntheticType:
+		return map[string]any{
+			string(config.SyntheticTypeID): SyntheticDefinition{
+				Resource: t.Resource,
+			},
+		}, nil
 	}
 	// credential vault is excluded here because download isn't supported
 

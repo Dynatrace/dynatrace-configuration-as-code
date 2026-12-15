@@ -71,6 +71,5 @@ func TestCommand_ConfigSchemaContainsSyntheticV2Types(t *testing.T) {
 	written, err := os.ReadFile(filepath.Join(outputFolder, "monaco-config.schema.json"))
 	require.NoError(t, err)
 
-	assert.Contains(t, string(written), "synthetic-monitor-v2")
-	assert.Contains(t, string(written), "synthetic-location-v2")
+	assert.Contains(t, string(written), `"synthetic-v2"`)
 }

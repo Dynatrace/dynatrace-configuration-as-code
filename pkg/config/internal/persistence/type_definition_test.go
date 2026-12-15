@@ -77,13 +77,13 @@ func TestTypeDefinition_UnmarshalYAML_CredentialVaultShorthand(t *testing.T) {
 	})
 }
 
-func TestTypeDefinition_UnmarshalYAML_SyntheticV2Shorthand(t *testing.T) {
+func TestTypeDefinition_UnmarshalYAML_SyntheticV2(t *testing.T) {
 	tests := []struct {
 		input    string
 		expected config.Type
 	}{
-		{input: SyntheticMonitorV2Type, expected: config.SyntheticMonitor{}},
-		{input: SyntheticLocationV2Type, expected: config.SyntheticLocation{}},
+		{input: "synthetic-v2:\n  resource: synthetic-v2-monitor", expected: config.SyntheticType{Resource: config.SyntheticMonitor}},
+		{input: "synthetic-v2:\n  resource: synthetic-v2-location", expected: config.SyntheticType{Resource: config.SyntheticLocation}},
 	}
 
 	for _, tt := range tests {
@@ -101,7 +101,7 @@ func TestTypeDefinition_UnmarshalYAML_SyntheticV2Shorthand(t *testing.T) {
 
 			_, err := unmarshalTypeDefinition(t, tt.input)
 
-			assert.ErrorContains(t, err, `unknown config-type "`+tt.input+`"`)
+			assert.ErrorContains(t, err, `unknown config-type "synthetic-v2"`)
 		})
 	}
 }
@@ -271,6 +271,10 @@ func TestTypeDefinition_Validate(t *testing.T) {
 		{name: "automation scheduling rule", definition: TypeDefinition{Type: config.AutomationType{Resource: config.SchedulingRule}}},
 		{name: "automation without resource", definition: TypeDefinition{Type: config.AutomationType{}}, expectedError: "missing automation resource property"},
 		{name: "automation with unknown resource", definition: TypeDefinition{Type: config.AutomationType{Resource: "x"}}, expectedError: `unknown automation resource "x"`},
+		{name: "synthetic monitor", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticMonitor}}},
+		{name: "synthetic location", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticLocation}}},
+		{name: "synthetic without resource", definition: TypeDefinition{Type: config.SyntheticType{}}, expectedError: "missing synthetic resource property"},
+		{name: "synthetic with unknown resource", definition: TypeDefinition{Type: config.SyntheticType{Resource: "x"}}, expectedError: `unknown synthetic resource "x"`},
 		{name: "known document kind", definition: TypeDefinition{Type: config.DocumentType{Kind: config.DashboardKind}}},
 		{name: "document without kind", definition: TypeDefinition{Type: config.DocumentType{}}, expectedError: "missing document kind property"},
 		{name: "document with unknown kind", definition: TypeDefinition{Type: config.DocumentType{Kind: "x"}}, expectedError: `unknown document kind "x"`},
@@ -304,8 +308,8 @@ func TestTypeDefinition_GetApiType(t *testing.T) {
 		{name: "segment", typ: config.Segment{}, expected: string(config.SegmentID)},
 		{name: "slo-v2", typ: config.ServiceLevelObjective{}, expected: string(config.ServiceLevelObjectiveID)},
 		{name: "credential vault", typ: config.CredentialVault{}, expected: string(config.CredentialVaultID)},
-		{name: "synthetic monitor v2", typ: config.SyntheticMonitor{}, expected: string(config.SyntheticMonitorID)},
-		{name: "synthetic location v2", typ: config.SyntheticLocation{}, expected: string(config.SyntheticLocationID)},
+		{name: "synthetic monitor", typ: config.SyntheticType{Resource: config.SyntheticMonitor}, expected: string(config.SyntheticMonitor)},
+		{name: "synthetic location", typ: config.SyntheticType{Resource: config.SyntheticLocation}, expected: string(config.SyntheticLocation)},
 		{name: "unhandled type", typ: nil, expected: ""},
 	}
 
@@ -365,8 +369,8 @@ func TestTypeDefinition_MarshalYAML(t *testing.T) {
 		{name: "bucket", definition: TypeDefinition{Type: config.BucketType{}}, expected: BucketType},
 		{name: "segment", definition: TypeDefinition{Type: config.Segment{}}, expected: SegmentType},
 		{name: "slo-v2", definition: TypeDefinition{Type: config.ServiceLevelObjective{}}, expected: ServiceLevelObjectiveType},
-		{name: "synthetic-monitor-v2", definition: TypeDefinition{Type: config.SyntheticMonitor{}}, expected: SyntheticMonitorV2Type},
-		{name: "synthetic-location-v2", definition: TypeDefinition{Type: config.SyntheticLocation{}}, expected: SyntheticLocationV2Type},
+		{name: "synthetic monitor", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticMonitor}}, expected: map[string]any{"synthetic-v2": SyntheticDefinition{Resource: config.SyntheticMonitor}}},
+		{name: "synthetic location", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticLocation}}, expected: map[string]any{"synthetic-v2": SyntheticDefinition{Resource: config.SyntheticLocation}}},
 	}
 
 	for _, tt := range tests {
@@ -411,8 +415,8 @@ func TestTypeDefinition_MarshalUnmarshalRoundTrip(t *testing.T) {
 		{name: "bucket", definition: TypeDefinition{Type: config.BucketType{}}},
 		{name: "segment", definition: TypeDefinition{Type: config.Segment{}}},
 		{name: "slo-v2", definition: TypeDefinition{Type: config.ServiceLevelObjective{}}},
-		{name: "synthetic-monitor-v2", definition: TypeDefinition{Type: config.SyntheticMonitor{}}},
-		{name: "synthetic-location-v2", definition: TypeDefinition{Type: config.SyntheticLocation{}}},
+		{name: "synthetic monitor", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticMonitor}}},
+		{name: "synthetic location", definition: TypeDefinition{Type: config.SyntheticType{Resource: config.SyntheticLocation}}},
 	}
 
 	for _, tt := range tests {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package syntheticmonitor
+package location
 
 import (
 	"context"
@@ -24,17 +24,17 @@ import (
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/synthetic"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/idutils"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/entities"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/parameter"
 	deployErrors "github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/deploy/errors"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/extract"
 )
 
 type DeploySource interface {
-	ListMonitors(ctx context.Context, opts synthetic.ListMonitorsOptions) (api.ListResponse, error)
-	CreateMonitor(ctx context.Context, body []byte) (api.Response, error)
-	UpdateMonitor(ctx context.Context, id string, body []byte) (api.Response, error)
+	ListLocations(ctx context.Context, opts synthetic.ListLocationsOptions) (api.ListResponse, error)
+	CreateLocation(ctx context.Context, body []byte) (api.Response, error)
+	UpdateLocation(ctx context.Context, id string, body []byte) (api.Response, error)
 }
 
 type DeployAPI struct {
@@ -42,51 +42,46 @@ type DeployAPI struct {
 }
 
 func NewDeployAPI(source DeploySource) *DeployAPI {
-	return &DeployAPI{source}
-}
-
-type monitorResponse struct {
-	ID string `json:"id"`
+	return &DeployAPI{source: source}
 }
 
 func (d DeployAPI) Deploy(ctx context.Context, properties parameter.Properties, renderedConfig string, c *config.Config) (entities.ResolvedEntity, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	externalID := idutils.GenerateExternalID(c.Coordinate)
-	payload, err := addExternalID(externalID, renderedConfig)
+	name, err := extract.ConfigName(c, properties)
 	if err != nil {
-		return entities.ResolvedEntity{}, deployErrors.NewConfigDeployErr(c, "failed to add externalId to synthetic monitor payload").WithError(err)
+		return entities.ResolvedEntity{}, err
 	}
 
-	id, err := d.upsert(ctx, c, externalID, payload)
+	id, err := d.upsert(ctx, c, name, []byte(renderedConfig))
 	if err != nil {
 		return entities.ResolvedEntity{}, err
 	}
 	return createResolvedEntity(id, properties, c), nil
 }
 
-func (d DeployAPI) upsert(ctx context.Context, c *config.Config, externalID string, payload []byte) (string, error) {
+func (d DeployAPI) upsert(ctx context.Context, c *config.Config, name string, payload []byte) (string, error) {
 	//Strategy 1 when OriginObjectId is set we update the object
 	if c.OriginObjectId != "" {
 		updated, err := d.updateIfExists(ctx, c.OriginObjectId, payload)
 		if err != nil {
-			return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to update synthetic monitor with id %q", c.OriginObjectId)).WithError(err)
+			return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to update synthetic location with id %q", c.OriginObjectId)).WithError(err)
 		}
 		if updated {
 			return c.OriginObjectId, nil
 		}
 	}
 
-	//Strategy 2 is to try to find a match via external ID and update it
-	matchID, err := findMonitorIDByExternalID(ctx, d.source, externalID)
+	//Strategy 2 is to try to find a match with name and update it
+	matchID, err := findPrivateLocationIDByName(ctx, d.source, name)
 	if err != nil {
-		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to find synthetic monitor with externalId %q", externalID)).WithError(err)
+		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to find synthetic location with name %q", name)).WithError(err)
 	}
 
 	if matchID != "" {
-		if _, err := d.source.UpdateMonitor(ctx, matchID, payload); err != nil {
-			return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to update synthetic monitor with externalId %q", externalID)).WithError(err)
+		if _, err = d.source.UpdateLocation(ctx, matchID, payload); err != nil {
+			return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to update synthetic location with id %q", matchID)).WithError(err)
 		}
 		return matchID, nil
 	}
@@ -94,14 +89,14 @@ func (d DeployAPI) upsert(ctx context.Context, c *config.Config, externalID stri
 	//Strategy 3 is to create a new object
 	id, err := d.create(ctx, payload)
 	if err != nil {
-		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to create synthetic monitor with externalId %q", externalID)).WithError(err)
+		return "", deployErrors.NewConfigDeployErr(c, fmt.Sprintf("failed to create synthetic location with name %q", name)).WithError(err)
 	}
 	return id, nil
 }
 
-// updateIfExists returns false without an error if no monitor with the given id exists.
+// updateIfExists returns false without an error if no location with the given id exists.
 func (d DeployAPI) updateIfExists(ctx context.Context, id string, payload []byte) (bool, error) {
-	_, err := d.source.UpdateMonitor(ctx, id, payload)
+	_, err := d.source.UpdateLocation(ctx, id, payload)
 	if api.IsNotFoundError(err) {
 		return false, nil
 	}
@@ -109,25 +104,17 @@ func (d DeployAPI) updateIfExists(ctx context.Context, id string, payload []byte
 }
 
 func (d DeployAPI) create(ctx context.Context, payload []byte) (string, error) {
-	resp, err := d.source.CreateMonitor(ctx, payload)
+	resp, err := d.source.CreateLocation(ctx, payload)
 	if err != nil {
 		return "", err
 	}
 
-	var m monitorResponse
-	if err := json.Unmarshal(resp.Data, &m); err != nil {
+	var l location
+	if err := json.Unmarshal(resp.Data, &l); err != nil {
 		return "", fmt.Errorf("failed to unmarshal create response: %w", err)
 	}
-	return m.ID, nil
-}
 
-func addExternalID(externalID, renderedConfig string) ([]byte, error) {
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(renderedConfig), &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse synthetic monitor payload: %w", err)
-	}
-	payload["externalId"] = externalID
-	return json.Marshal(payload)
+	return l.ID, nil
 }
 
 func createResolvedEntity(id string, properties parameter.Properties, c *config.Config) entities.ResolvedEntity {

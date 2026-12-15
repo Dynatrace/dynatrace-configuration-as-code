@@ -155,6 +155,7 @@ func TestSyntheticV2(t *testing.T) {
 				require.Len(c, locationIDs, 1)
 				monitorID, locationID = monitorIDs[0], locationIDs[0]
 			}, 10*time.Second, time.Second)
+			time.Sleep(10 * time.Second)
 
 			downloadedManifest := downloadSyntheticV2(t, fs, testContext.Suffix)
 			downloaded := downloadedConfigsByOriginObjectID(t, fs, downloadedManifest)
@@ -239,7 +240,7 @@ func downloadSyntheticV2(t *testing.T, fs afero.Fs, suffix string) downloadedMan
 	outputFolder, err := filepath.Abs("download-" + suffix)
 	require.NoError(t, err)
 
-	err = monaco.Run(t, fs, fmt.Sprintf("monaco download --manifest=%s --environment=%s --project=synthetic --only-synthetic-monitor-v2 --only-synthetic-location-v2 --output-folder=%s --verbose", manifestPath, environment, outputFolder))
+	err = monaco.Run(t, fs, fmt.Sprintf("monaco download --manifest=%s --environment=%s --project=synthetic --only-synthetic-v2 --output-folder=%s --verbose", manifestPath, environment, outputFolder))
 	require.NoError(t, err)
 
 	name := "synthetic_" + environment
@@ -273,7 +274,7 @@ func downloadedConfigsByOriginObjectID(t *testing.T, fs afero.Fs, downloaded dow
 // keepOnlyDownloadedConfigs removes all downloaded configs except the ones with the given originObjectIds from the project.
 func keepOnlyDownloadedConfigs(t *testing.T, fs afero.Fs, projectFolder string, originObjectIDs ...string) {
 	t.Helper()
-	for _, typeFolder := range []string{string(config.SyntheticMonitorID), string(config.SyntheticLocationID)} {
+	for _, typeFolder := range []string{string(config.SyntheticMonitor), string(config.SyntheticLocation)} {
 		configFile := filepath.Join(projectFolder, typeFolder, "config.yaml")
 		content, err := afero.ReadFile(fs, configFile)
 		require.NoError(t, err)

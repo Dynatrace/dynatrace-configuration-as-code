@@ -226,7 +226,7 @@ func getConfigFromDefinition(
 		}
 
 	} else if (configType.Type.ID() == config.ClassicApiTypeID && configType.GetApiType() != api.DashboardShareSettings) ||
-		config.ConfigsIdentifiedByName[string(configType.Type.ID())] {
+		config.ConfigsIdentifiedByName[configType.GetApiType()] {
 		errs = append(errs, newDetailedDefinitionParserError(configId, context, environment, "missing parameter `name`"))
 	}
 

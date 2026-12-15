@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package syntheticmonitor
+package monitor
 
 import (
 	"context"
@@ -46,7 +46,7 @@ func (d Deleter) Delete(ctx context.Context, dps []pointer.DeletePointer) error 
 	if len(dps) == 0 {
 		return nil
 	}
-	slog.InfoContext(ctx, "Deleting synthetic monitors", log.TypeAttr(config.SyntheticMonitorID), slog.Int("count", len(dps)))
+	slog.InfoContext(ctx, "Deleting synthetic monitors", log.TypeAttr(config.SyntheticMonitor), slog.Int("count", len(dps)))
 
 	errCount := 0
 	for _, dp := range dps {
@@ -99,17 +99,17 @@ func (d Deleter) deleteByID(ctx context.Context, logger *slog.Logger, id string)
 }
 
 func (d Deleter) DeleteAll(ctx context.Context) error {
-	slog.InfoContext(ctx, "Deleting all synthetic monitors", log.TypeAttr(config.SyntheticMonitorID))
+	slog.InfoContext(ctx, "Deleting all synthetic monitors", log.TypeAttr(config.SyntheticMonitor))
 
 	ids, err := listMonitorIDs(ctx, d.source, synthetic.ListMonitorsOptions{})
 	if err != nil {
-		slog.ErrorContext(ctx, "Failed to list synthetic monitors", log.TypeAttr(config.SyntheticMonitorID), log.ErrorAttr(err))
+		slog.ErrorContext(ctx, "Failed to list synthetic monitors", log.TypeAttr(config.SyntheticMonitor), log.ErrorAttr(err))
 		return err
 	}
 
 	errCount := 0
 	for _, id := range ids {
-		logger := slog.With(log.TypeAttr(config.SyntheticMonitorID), slog.String("id", id))
+		logger := slog.With(log.TypeAttr(config.SyntheticMonitor), slog.String("id", id))
 		if err := d.deleteByID(ctx, logger, id); err != nil {
 			errCount++
 		}

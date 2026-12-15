@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticlocation
+package location
 
 import (
 	"context"
@@ -57,7 +57,7 @@ func downloadedLocations(t *testing.T, client *fakeDownloadClient) []config.Conf
 	t.Helper()
 	result, err := NewDownloadAPI(client).Download(t.Context(), "project")
 	require.NoError(t, err)
-	return result[string(config.SyntheticLocationID)]
+	return result[string(config.SyntheticLocation)]
 }
 
 func templateContent(t *testing.T, c config.Config) string {
@@ -95,9 +95,9 @@ func TestDownload_CreatesConfigFromLocation(t *testing.T) {
 
 	require.Len(t, configs, 1)
 	c := configs[0]
-	assert.Equal(t, coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocationID), ConfigId: "SYNTHETIC_LOCATION-1"}, c.Coordinate)
+	assert.Equal(t, coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocation), ConfigId: "SYNTHETIC_LOCATION-1"}, c.Coordinate)
 	assert.Equal(t, "SYNTHETIC_LOCATION-1", c.OriginObjectId)
-	assert.Equal(t, config.SyntheticLocation{}, c.Type)
+	assert.Equal(t, config.SyntheticType{Resource: config.SyntheticLocation}, c.Type)
 	assert.Equal(t, &value.ValueParameter{Value: "my location"}, c.Parameters[config.NameParameter])
 	// id is removed, the name is parameterized, and computed fields are kept.
 	assert.JSONEq(t, `{"name":"{{.name}}","type":"PRIVATE","latitude":48.3,"countryName":"Austria"}`, templateContent(t, c))

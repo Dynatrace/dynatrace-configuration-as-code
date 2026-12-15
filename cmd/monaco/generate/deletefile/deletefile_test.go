@@ -81,8 +81,8 @@ func TestCreatDeleteEntry_CredentialVault_Errors(t *testing.T) {
 
 func TestCreateDeleteEntry_SyntheticLocation_IdentifyByName(t *testing.T) {
 	c := config.Config{
-		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocationID), ConfigId: "location"},
-		Type:       config.SyntheticLocation{},
+		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticLocation), ConfigId: "location"},
+		Type:       config.SyntheticType{Resource: config.SyntheticLocation},
 		Parameters: config.Parameters{config.NameParameter: value.New("My location")},
 	}
 
@@ -91,15 +91,15 @@ func TestCreateDeleteEntry_SyntheticLocation_IdentifyByName(t *testing.T) {
 
 	// synthetic locations have no externalId, so they are identified by name
 	assert.Equal(t, persistence.DeleteEntry{
-		Type:       string(config.SyntheticLocationID),
+		Type:       string(config.SyntheticLocation),
 		ConfigName: "My location",
 	}, entry)
 }
 
 func TestCreateDeleteEntry_SyntheticMonitor_IdentifyByCoordinate(t *testing.T) {
 	c := config.Config{
-		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitorID), ConfigId: "monitor"},
-		Type:       config.SyntheticMonitor{},
+		Coordinate: coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitor), ConfigId: "monitor"},
+		Type:       config.SyntheticType{Resource: config.SyntheticMonitor},
 		Parameters: config.Parameters{config.NameParameter: value.New("My monitor")},
 	}
 
@@ -109,7 +109,7 @@ func TestCreateDeleteEntry_SyntheticMonitor_IdentifyByCoordinate(t *testing.T) {
 	// the coordinate is turned into the externalId when deleting
 	assert.Equal(t, persistence.DeleteEntry{
 		Project:  "project",
-		Type:     string(config.SyntheticMonitorID),
+		Type:     string(config.SyntheticMonitor),
 		ConfigId: "monitor",
 	}, entry)
 }

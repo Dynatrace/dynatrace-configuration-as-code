@@ -221,7 +221,7 @@ func createDeleteEntry(c config.Config, apis api.APIs, project project.Project) 
 		return createConfigAPIEntry(c, apis, project)
 	}
 
-	if config.ConfigsIdentifiedByName[string(c.Type.ID())] {
+	if config.ConfigsIdentifiedByName[c.Coordinate.Type] {
 		name, err := getNameFromConfig(c)
 		if err != nil {
 			return persistence.DeleteEntry{}, err

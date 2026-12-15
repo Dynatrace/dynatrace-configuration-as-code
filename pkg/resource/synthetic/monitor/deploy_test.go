@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package syntheticmonitor_test
+package monitor_test
 
 import (
 	"context"
@@ -33,12 +33,12 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/coordinate"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config/parameter"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/syntheticmonitor"
+	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/resource/synthetic/monitor"
 )
 
 const payload = `{"name":"my monitor","type":"HTTP"}`
 
-var testCoordinate = coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitorID), ConfigId: "monitor"}
+var testCoordinate = coordinate.Coordinate{Project: "project", Type: string(config.SyntheticMonitor), ConfigId: "monitor"}
 
 type updateCall struct {
 	id   string
@@ -76,7 +76,7 @@ func (f *fakeClient) UpdateMonitor(_ context.Context, id string, body []byte) (a
 func newConfig(originObjectID string) *config.Config {
 	return &config.Config{
 		Coordinate:     testCoordinate,
-		Type:           config.SyntheticMonitor{},
+		Type:           config.SyntheticType{Resource: config.SyntheticMonitor},
 		OriginObjectId: originObjectID,
 	}
 }
@@ -100,7 +100,7 @@ func notFoundErr() error {
 func TestDeploy_CreatesMonitorIfNoneExists(t *testing.T) {
 	client := &fakeClient{createResponse: api.Response{Data: []byte(`{"id":"HTTP_MONITOR-1"}`)}}
 
-	entity, err := syntheticmonitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig(""))
+	entity, err := monitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig(""))
 
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP_MONITOR-1", entity.Properties[config.IdParameter])
@@ -116,7 +116,7 @@ func TestDeploy_CreatesMonitorIfNoneExists(t *testing.T) {
 func TestDeploy_UpdatesMonitorFoundByExternalID(t *testing.T) {
 	client := &fakeClient{listResponse: listOf(`{"id":"HTTP_MONITOR-1","name":"my monitor"}`)}
 
-	entity, err := syntheticmonitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig(""))
+	entity, err := monitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig(""))
 
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP_MONITOR-1", entity.Properties[config.IdParameter])
@@ -129,7 +129,7 @@ func TestDeploy_UpdatesMonitorFoundByExternalID(t *testing.T) {
 func TestDeploy_UpdatesMonitorByOriginObjectID(t *testing.T) {
 	client := &fakeClient{}
 
-	entity, err := syntheticmonitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
+	entity, err := monitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP_MONITOR-ORIGIN", entity.Properties[config.IdParameter])
@@ -145,7 +145,7 @@ func TestDeploy_OriginObjectIDNotFound_FallsBackToExternalID(t *testing.T) {
 		listResponse: listOf(`{"id":"HTTP_MONITOR-1"}`),
 	}
 
-	entity, err := syntheticmonitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
+	entity, err := monitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP_MONITOR-1", entity.Properties[config.IdParameter])
@@ -159,7 +159,7 @@ func TestDeploy_OriginObjectIDNotFound_FallsBackToCreate(t *testing.T) {
 		createResponse: api.Response{Data: []byte(`{"id":"HTTP_MONITOR-NEW"}`)},
 	}
 
-	entity, err := syntheticmonitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
+	entity, err := monitor.NewDeployAPI(client).Deploy(t.Context(), parameter.Properties{}, payload, newConfig("HTTP_MONITOR-ORIGIN"))
 
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP_MONITOR-NEW", entity.Properties[config.IdParameter])
@@ -217,7 +217,7 @@ func TestDeploy_Errors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := syntheticmonitor.NewDeployAPI(tt.client).Deploy(t.Context(), parameter.Properties{}, tt.payload, newConfig(tt.originObjectID))
+			_, err := monitor.NewDeployAPI(tt.client).Deploy(t.Context(), parameter.Properties{}, tt.payload, newConfig(tt.originObjectID))
 
 			assert.ErrorContains(t, err, tt.errorContains)
 		})

@@ -50,14 +50,12 @@ const (
 	OnlyBucketsFlag    OnlyFlag = "only-buckets"
 	OnlySloV2Flag      OnlyFlag = "only-slo-v2"
 	OnlySegmentsFlag   OnlyFlag = "only-segments"
-
-	OnlySyntheticMonitorV2Flag  OnlyFlag = "only-synthetic-monitor-v2"
-	OnlySyntheticLocationV2Flag OnlyFlag = "only-synthetic-location-v2"
+	OnlySyntheticFlag  OnlyFlag = "only-synthetic-v2"
 )
 
 func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 	var f downloadCmdOptions
-	var onlySettings, onlyApis, onlySegments, onlySloV2, onlyDocuments, onlyBuckets, onlyAutomation, onlySyntheticMonitorV2, onlySyntheticLocationV2, adminAccess bool
+	var onlySettings, onlyApis, onlySegments, onlySloV2, onlyDocuments, onlyBuckets, onlyAutomation, onlySynthetic, adminAccess bool
 
 	platformTokenAddendum := ""
 	if featureflags.PlatformToken.Enabled() {
@@ -97,8 +95,7 @@ func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 				OnlyAutomationFlag: onlyAutomation,
 			}
 			if featureflags.SyntheticV2.Enabled() {
-				f.onlyOptions[OnlySyntheticMonitorV2Flag] = onlySyntheticMonitorV2
-				f.onlyOptions[OnlySyntheticLocationV2Flag] = onlySyntheticLocationV2
+				f.onlyOptions[OnlySyntheticFlag] = onlySynthetic
 			}
 
 			if f.environmentURL != "" {
@@ -140,8 +137,7 @@ func GetDownloadCommand(fs afero.Fs, command Command) (cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&onlySegments, OnlySegmentsFlag, false, "Only download segment configurations")
 	cmd.Flags().BoolVar(&onlySloV2, OnlySloV2Flag, false, fmt.Sprintf("Only download %s configurations", config.ServiceLevelObjectiveID))
 	if featureflags.SyntheticV2.Enabled() {
-		cmd.Flags().BoolVar(&onlySyntheticMonitorV2, OnlySyntheticMonitorV2Flag, false, fmt.Sprintf("Only download %s configurations", config.SyntheticMonitorID))
-		cmd.Flags().BoolVar(&onlySyntheticLocationV2, OnlySyntheticLocationV2Flag, false, fmt.Sprintf("Only download %s configurations", config.SyntheticLocationID))
+		cmd.Flags().BoolVar(&onlySynthetic, OnlySyntheticFlag, false, fmt.Sprintf("Only download %s configurations", config.SyntheticTypeID))
 	}
 	cmd.Flags().BoolVar(&adminAccess, AdminAccessFlag, false, "Download OpenPipeline resources of all owners, not just the current user's")
 

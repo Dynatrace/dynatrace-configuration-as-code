@@ -3,4 +3,6 @@ configs:
   config:
     name: Private Location
     template: location.json
-  type: synthetic-location-v2
+  type:
+    synthetic-v2:
+      resource: synthetic-v2-location
