@@ -20,9 +20,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/clients/accounts"
@@ -31,13 +34,12 @@ import (
 )
 
 func TestClient_GetBoundaries(t *testing.T) {
-
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	calls := 0
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", r.URL.String())
+		testutils.WriteJSON(w, http.StatusOK, `{
   "pageSize": 1,
   "pageNumber": 1,
   "totalCount": 1,
@@ -52,20 +54,16 @@ func TestClient_GetBoundaries(t *testing.T) {
 	  "metadata": null
 	}
   ]
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", request.URL.String())
-			},
-		},
-	}
+}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
+	server := httptest.NewServer(mux)
 	defer server.Close()
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
 
 	var instance *Client
-	instance = (*Client)(accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance = (*Client)(accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	expected := []accountmanagement.PolicyBoundaryOverview{
 		{
 			Uuid:                 "some-fake-uuid",
@@ -80,59 +78,49 @@ func TestClient_GetBoundaries(t *testing.T) {
 	result, err := instance.GetBoundaries(t.Context(), "abcde")
 	assert.NoError(t, err)
 	assert.Equal(t, expected, result)
-	assert.Equal(t, 1, server.Calls())
+	assert.Equal(t, 1, calls)
 }
 
 func TestClient_GetBoundaries_Fetch_Next_Page(t *testing.T) {
-
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				content := createBoundaries(100, "abcde")
-				contentJSON, _ := json.Marshal(content)
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: fmt.Sprintf(`{
+	calls := 0
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		switch page := r.URL.Query().Get("page"); page {
+		case "1":
+			assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", r.URL.String())
+			contentJSON, _ := json.Marshal(createBoundaries(100, "abcde"))
+			testutils.WriteJSON(w, http.StatusOK, fmt.Sprintf(`{
   "pageSize": 100,
   "pageNumber": 1,
   "totalCount": 101,
   "content": %s
-}`, contentJSON),
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", request.URL.String())
-			},
-		},
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				content := createBoundaries(1, "abcde")
-				contentJSON, _ := json.Marshal(content)
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: fmt.Sprintf(`{
+}`, contentJSON))
+		case "2":
+			assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=2&size=100", r.URL.String())
+			contentJSON, _ := json.Marshal(createBoundaries(1, "abcde"))
+			testutils.WriteJSON(w, http.StatusOK, fmt.Sprintf(`{
   "pageSize": 1,
   "pageNumber": 2,
   "totalCount": 1,
   "content": %s
-}`, contentJSON),
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=2&size=100", request.URL.String())
-			},
-		},
-	}
+}`, contentJSON))
+		default:
+			t.Errorf("unexpected page requested: %q", page)
+		}
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
+	server := httptest.NewServer(mux)
 	defer server.Close()
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
 
 	var instance *Client
-	instance = (*Client)(accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance = (*Client)(accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	boundaries, err := instance.GetBoundaries(t.Context(), "abcde")
 	assert.Equal(t, 101, len(boundaries))
 	assert.NoError(t, err)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 2, calls)
 }
 
 func createBoundaries(amount int, accountUUID string) []accountmanagement.PolicyBoundaryOverview {

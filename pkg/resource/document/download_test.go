@@ -20,6 +20,8 @@ package document_test
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
 
@@ -170,223 +172,27 @@ func TestDownloader_Download(t *testing.T) {
 
 	t.Run("download of all document kinds in one go works", func(t *testing.T) {
 
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listDashboardDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='dashboard'", request.URL.Query().Get("filter"))
-				},
+		serverURL, client := newDocumentsTestServer(t,
+			map[string]listResponse{
+				"dashboard":            {statusCode: http.StatusOK, file: "./testdata/listDashboardDocuments.json"},
+				"notebook":             {statusCode: http.StatusOK, file: "./testdata/listNotebookDocuments.json"},
+				"launchpad":            {statusCode: http.StatusOK, file: "./testdata/listLaunchpadDocuments.json"},
+				"onion-logs-dashboard": {statusCode: http.StatusOK, file: "./testdata/listOnionLogsDashboardDocuments.json"},
+				"ai-agent-definition":  {statusCode: http.StatusOK, file: "./testdata/listAIAgentDefinitionDocuments.json"},
+				"ai-agent-resource":    {statusCode: http.StatusOK, file: "./testdata/listAIAgentResourceDocuments.json"},
 			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getDashboardDocument.txt")
-					assert.NoError(t, err)
+			map[string]documentResponse{
+				"12345678-1234-1234-1234-0123456789ab": {"./testdata/getDashboardDocument.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
+				"23456781-1234-1234-1234-0123456789ab": {"./testdata/getNotebookDocument-1.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
+				"my-custom-id":                         {"./testdata/getNotebookWithCustomID.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
+				"1d10690f-7e21-4757-a8bd-bf3a723efc4a": {"./testdata/getLaunchpadDocument-1.txt", "WYwl3-IPtOFH1PoqAJPJK8NCSfoAmaYvjfxD"},
+				"801b0ef7-6d87-4107-9bba-b2f75b5ec290": {"./testdata/getLaunchpadDocument-2.txt", "7JMn-qLHCElqdRsKLhKfTjCYZPd7oJaWx4tu52bd"},
+				"34567812-1234-1234-1234-0123456789ab": {"./testdata/getOnionLogsDashboardDocument.txt", "Onion1bndryAAAAAAAAAAAAAAAAAAAAAAAA"},
+				"45678123-1234-1234-1234-0123456789ab": {"./testdata/getAIAgentDefinitionDocument.txt", "AgentDefbndryBBBBBBBBBBBBBBBBBBBBBBB"},
+				"56781234-1234-1234-1234-0123456789ab": {"./testdata/getAIAgentResourceDocument.txt", "AgentResbndryCCCCCCCCCCCCCCCCCCCCCCC"},
+			})
 
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=LGaFEwDyfzC3cW23idF7YWRXxPuNGk",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/12345678-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listNotebookDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='notebook'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getNotebookDocument-1.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=LGaFEwDyfzC3cW23idF7YWRXxPuNGk",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/23456781-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getNotebookWithCustomID.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=LGaFEwDyfzC3cW23idF7YWRXxPuNGk",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/my-custom-id", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listLaunchpadDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='launchpad'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getLaunchpadDocument-1.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=WYwl3-IPtOFH1PoqAJPJK8NCSfoAmaYvjfxD",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/1d10690f-7e21-4757-a8bd-bf3a723efc4a", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getLaunchpadDocument-2.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=7JMn-qLHCElqdRsKLhKfTjCYZPd7oJaWx4tu52bd",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/801b0ef7-6d87-4107-9bba-b2f75b5ec290", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listOnionLogsDashboardDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='onion-logs-dashboard'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getOnionLogsDashboardDocument.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=Onion1bndryAAAAAAAAAAAAAAAAAAAAAAAA",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/34567812-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listAIAgentDefinitionDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='ai-agent-definition'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getAIAgentDefinitionDocument.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=AgentDefbndryBBBBBBBBBBBBBBBBBBBBBBB",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/45678123-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listAIAgentResourceDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='ai-agent-resource'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getAIAgentResourceDocument.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=AgentResbndryCCCCCCCCCCCCCCCCCCCCCCC",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/56781234-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-		}
-
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
-
-		documentClient := documents.NewClient(rest.NewClient(server.URL(), server.Client()))
+		documentClient := documents.NewClient(rest.NewClient(serverURL, client))
 		documentApi := document.NewDownloadAPI(documentClient)
 		result, err := documentApi.Download(t.Context(), "project")
 		assert.NoError(t, err)
@@ -418,10 +224,12 @@ func TestDownloader_Download(t *testing.T) {
 	})
 
 	t.Run("no error downloading documents with faulty client", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{})
+		server := httptest.NewServer(testutils.NoCallsMux(t))
 		defer server.Close()
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
 
-		documentClient := documents.NewClient(rest.NewClient(server.URL(), server.FaultyClient()))
+		documentClient := documents.NewClient(rest.NewClient(serverURL, &http.Client{Transport: &testutils.ErrorTransport{}}))
 		documentApi := document.NewDownloadAPI(documentClient)
 		result, err := documentApi.Download(t.Context(), "project")
 		assert.NoError(t, err)
@@ -434,148 +242,24 @@ func TestDownloader_Download(t *testing.T) {
 
 	t.Run("other documents are written even if one fails", func(t *testing.T) {
 
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-						ResponseBody: "{}",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='dashboard'", request.URL.Query().Get("filter"))
-				},
+		emptyList := `{"documents": [], "nextPageKey": null, "totalCount": 0}`
+		serverURL, client := newDocumentsTestServer(t,
+			map[string]listResponse{
+				"dashboard":            {statusCode: http.StatusBadRequest, body: "{}"},
+				"notebook":             {statusCode: http.StatusOK, file: "./testdata/listNotebookDocuments.json"},
+				"launchpad":            {statusCode: http.StatusOK, file: "./testdata/listLaunchpadDocuments.json"},
+				"onion-logs-dashboard": {statusCode: http.StatusOK, body: emptyList},
+				"ai-agent-definition":  {statusCode: http.StatusOK, body: emptyList},
+				"ai-agent-resource":    {statusCode: http.StatusOK, body: emptyList},
 			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listNotebookDocuments.json")
-					assert.NoError(t, err)
+			map[string]documentResponse{
+				"23456781-1234-1234-1234-0123456789ab": {"./testdata/getNotebookDocument-1.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
+				"my-custom-id":                         {"./testdata/getNotebookWithCustomID.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
+				"1d10690f-7e21-4757-a8bd-bf3a723efc4a": {"./testdata/getLaunchpadDocument-1.txt", "WYwl3-IPtOFH1PoqAJPJK8NCSfoAmaYvjfxD"},
+				"801b0ef7-6d87-4107-9bba-b2f75b5ec290": {"./testdata/getLaunchpadDocument-2.txt", "7JMn-qLHCElqdRsKLhKfTjCYZPd7oJaWx4tu52bd"},
+			})
 
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='notebook'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getNotebookDocument-1.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=LGaFEwDyfzC3cW23idF7YWRXxPuNGk",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/23456781-1234-1234-1234-0123456789ab", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getNotebookWithCustomID.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=LGaFEwDyfzC3cW23idF7YWRXxPuNGk",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/my-custom-id", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/listLaunchpadDocuments.json")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents", request.URL.Path)
-					assert.Equal(t, "type=='launchpad'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getLaunchpadDocument-1.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=WYwl3-IPtOFH1PoqAJPJK8NCSfoAmaYvjfxD",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/1d10690f-7e21-4757-a8bd-bf3a723efc4a", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					data, err := os.ReadFile("./testdata/getLaunchpadDocument-2.txt")
-					assert.NoError(t, err)
-
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: string(data),
-						ContentType:  "multipart/form-data;boundary=7JMn-qLHCElqdRsKLhKfTjCYZPd7oJaWx4tu52bd",
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/platform/document/v1/documents/801b0ef7-6d87-4107-9bba-b2f75b5ec290", request.URL.Path)
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"documents": [], "nextPageKey": null, "totalCount": 0}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "type=='onion-logs-dashboard'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"documents": [], "nextPageKey": null, "totalCount": 0}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "type=='ai-agent-definition'", request.URL.Query().Get("filter"))
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"documents": [], "nextPageKey": null, "totalCount": 0}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "type=='ai-agent-resource'", request.URL.Query().Get("filter"))
-				},
-			},
-		}
-
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
-
-		documentClient := documents.NewClient(rest.NewClient(server.URL(), server.Client()))
+		documentClient := documents.NewClient(rest.NewClient(serverURL, client))
 		documentApi := document.NewDownloadAPI(documentClient)
 		result, err := documentApi.Download(t.Context(), "project")
 		assert.NoError(t, err)
@@ -596,4 +280,53 @@ func TestDownloader_Download(t *testing.T) {
 		assert.Empty(t, cmp.Diff(expectedLaunchpad2Config, launchpad2, templateComparer))
 	})
 
+}
+
+// listResponse is served for a document list request; the body is read from file if set.
+type listResponse struct {
+	statusCode int
+	file       string
+	body       string
+}
+
+type documentResponse struct {
+	file     string
+	boundary string
+}
+
+// newDocumentsTestServer serves document lists by type filter and individual documents by ID.
+func newDocumentsTestServer(t *testing.T, lists map[string]listResponse, docs map[string]documentResponse) (*url.URL, *http.Client) {
+	t.Helper()
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /platform/document/v1/documents", func(w http.ResponseWriter, r *http.Request) {
+		filter := r.URL.Query().Get("filter")
+		for docType, resp := range lists {
+			if filter != "type=='"+docType+"'" {
+				continue
+			}
+			body := resp.body
+			if resp.file != "" {
+				data, err := os.ReadFile(resp.file)
+				assert.NoError(t, err)
+				body = string(data)
+			}
+			testutils.WriteJSON(w, resp.statusCode, body)
+			return
+		}
+		t.Errorf("unexpected list filter: %q", filter)
+	})
+	for id, resp := range docs {
+		mux.HandleFunc("GET /platform/document/v1/documents/"+id, func(w http.ResponseWriter, r *http.Request) {
+			data, err := os.ReadFile(resp.file)
+			assert.NoError(t, err)
+			w.Header().Set("Content-Type", "multipart/form-data;boundary="+resp.boundary)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+		})
+	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	return serverURL, server.Client()
 }

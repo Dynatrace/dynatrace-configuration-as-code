@@ -22,6 +22,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"testing"
@@ -37,6 +39,15 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/account"
 )
 
+func newTestServer(t *testing.T, mux *http.ServeMux) (*httptest.Server, *url.URL) {
+	t.Helper()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	return server, serverURL
+}
+
 func TestClient_UpsertUser_UserAlreadyExists(t *testing.T) {
 
 	payload := `{
@@ -47,20 +58,13 @@ func TestClient_UpsertUser_UserAlreadyExists(t *testing.T) {
 	   "groups": []
  }`
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: payload,
-				}
-			},
-		},
-	}
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/users/abcd@ef.com", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusOK, payload)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertUser(t.Context(), "abcd@ef.com")
 	assert.NoError(t, err)
 	assert.Equal(t, "abcd@ef.com", id)
@@ -68,20 +72,13 @@ func TestClient_UpsertUser_UserAlreadyExists(t *testing.T) {
 
 func TestClient_UpsertUser_Get_Existing_Users_Fails(t *testing.T) {
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-	}
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/users/abcd@ef.com", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertUser(t.Context(), "abcd@ef.com")
 	assert.Error(t, err)
 	assert.Zero(t, id)
@@ -89,70 +86,48 @@ func TestClient_UpsertUser_Get_Existing_Users_Fails(t *testing.T) {
 
 func TestClient_UpsertUser_CreateNewUser(t *testing.T) {
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusNotFound,
-					ResponseBody: `{}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/accounts/abcde/users/abcd@ef.com", request.URL.String())
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusCreated,
-					ResponseBody: `{}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/accounts/abcde/users", request.URL.String())
-			},
-		},
-	}
+	var getCalls, postCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/users/abcd@ef.com", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusNotFound, `{}`)
+	})
+	mux.HandleFunc("POST /iam/v1/accounts/abcde/users", func(w http.ResponseWriter, r *http.Request) {
+		postCalls++
+		testutils.WriteJSON(w, http.StatusCreated, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertUser(t.Context(), "abcd@ef.com")
 	assert.NoError(t, err)
 	assert.Equal(t, "abcd@ef.com", id)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, postCalls)
 }
 
 func TestClient_UpsertUser_CreatingNewFails(t *testing.T) {
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusNotFound,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-	}
+	var getCalls, postCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/users/abcd@ef.com", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusNotFound, `{}`)
+	})
+	mux.HandleFunc("POST /iam/v1/accounts/abcde/users", func(w http.ResponseWriter, r *http.Request) {
+		postCalls++
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertUser(t.Context(), "abcd@ef.com")
 	assert.Error(t, err)
 	assert.Zero(t, id)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, postCalls)
 }
 
 const testAccountPutGroupResponseBody = `{
@@ -164,94 +139,62 @@ const testAccountPutGroupResponseBody = `{
  }`
 
 func TestClient_UpsertGroup_UpdateExistingLocalGroupWorks(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: makeTestAccountGetGroupsResponseBody("LOCAL"),
-				}
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: testAccountPutGroupResponseBody,
-				}
-			},
-		},
-	}
+	var getCalls, putCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, makeTestAccountGetGroupsResponseBody("LOCAL"))
+	})
+	mux.HandleFunc("PUT /iam/v1/accounts/abcde/groups/5d9ba2f2-a00c-433b-b5fa-589c5120244b", func(w http.ResponseWriter, r *http.Request) {
+		putCalls++
+		testutils.WriteJSON(w, http.StatusOK, testAccountPutGroupResponseBody)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.NoError(t, err)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, putCalls)
 	assert.Equal(t, "5d9ba2f2-a00c-433b-b5fa-589c5120244b", id)
 }
 
 func TestClient_UpsertGroup_UpdateExistingSCIMGroupSkipped(t *testing.T) {
 	t.Setenv(featureflags.SkipReadOnlyAccountGroupUpdates.EnvName(), "true") // turn on SkipReadOnlyAccountGroupUpdates for this test
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: makeTestAccountGetGroupsResponseBody("SCIM"),
-				}
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				// this should not occur as SCIM groups should not be updated
-				assert.FailNow(t, "Unexpected PUT request for SCIM account group")
-				return testutils.Response{}
-			},
-		},
-	}
+	var getCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, makeTestAccountGetGroupsResponseBody("SCIM"))
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.NoError(t, err)
-	assert.Equal(t, 1, server.Calls())
+	assert.Equal(t, 1, getCalls)
 	assert.Equal(t, "5d9ba2f2-a00c-433b-b5fa-589c5120244b", id)
 }
 
 func TestClient_UpsertGroup_UpdateExistingAllUsersGroupSkipped(t *testing.T) {
 	t.Setenv(featureflags.SkipReadOnlyAccountGroupUpdates.EnvName(), "true") // turn on SkipReadOnlyAccountGroupUpdates for this test
 
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: makeTestAccountGetGroupsResponseBody("ALL_USERS"),
-				}
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				// this should not occur as ALL_USERS groups should not be updated
-				assert.FailNow(t, "Unexpected PUT request for ALL_USERS account group")
-				return testutils.Response{}
-			},
-		},
-	}
+	var getCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, makeTestAccountGetGroupsResponseBody("ALL_USERS"))
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.NoError(t, err)
-	assert.Equal(t, 1, server.Calls())
+	assert.Equal(t, 1, getCalls)
 	assert.Equal(t, "5d9ba2f2-a00c-433b-b5fa-589c5120244b", id)
 }
 
@@ -273,12 +216,11 @@ func makeTestAccountGetGroupsResponseBody(owner string) string {
 }
 
 func TestClient_UpsertGroup_Update_Existing_Fails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	var getCalls, putCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, `{
    "count": 1,
    "items": [
 	 {
@@ -291,65 +233,48 @@ func TestClient_UpsertGroup_Update_Existing_Fails(t *testing.T) {
 	   "owner": "LOCAL"
 	 }
    ]
- }`,
-				}
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-	}
+ }`)
+	})
+	mux.HandleFunc("PUT /iam/v1/accounts/abcde/groups/5d9ba2f2-a00c-433b-b5fa-589c5120244b", func(w http.ResponseWriter, r *http.Request) {
+		putCalls++
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.Error(t, err)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, putCalls)
 	assert.Zero(t, id)
 }
 func TestClient_UpsertGroup_Getting_Existing_Groups_Fail(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-	}
+	var getCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.Error(t, err)
-	assert.Equal(t, 1, server.Calls())
+	assert.Equal(t, 1, getCalls)
 	assert.Zero(t, id)
 }
 func TestClient_UpsertGroup_Create_New(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"count": 0,"items": []}`,
-				}
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `[
+	var getCalls, postCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, `{"count": 0,"items": []}`)
+	})
+	mux.HandleFunc("POST /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		postCalls++
+		testutils.WriteJSON(w, http.StatusOK, `[
    {
 	 "uuid": "5d9ba2f2-a00c-433b-b5fa-589c5120244b",
 	 "name": "my-group",
@@ -359,114 +284,89 @@ func TestClient_UpsertGroup_Create_New(t *testing.T) {
 	 "federatedAttributeValues": [],
 	 "owner": "5d9ba2f2-a00c-433b-b5fa-589c5120244b"
    }
- ]`,
-				}
-			},
-		},
-	}
+ ]`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.NoError(t, err)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, postCalls)
 	assert.Equal(t, "5d9ba2f2-a00c-433b-b5fa-589c5120244b", id)
 }
 func TestClient_UpsertGroup_Create_New_Fails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"count": 0,"items": []}`,
-				}
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{}`,
-				}
-			},
-		},
-	}
+	var getCalls, postCalls int
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		getCalls++
+		testutils.WriteJSON(w, http.StatusOK, `{"count": 0,"items": []}`)
+	})
+	mux.HandleFunc("POST /iam/v1/accounts/abcde/groups", func(w http.ResponseWriter, r *http.Request) {
+		postCalls++
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
+	server, serverURL := newTestServer(t, mux)
 
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertGroup(t.Context(), "", Group{Name: "my-group"})
 	assert.Error(t, err)
-	assert.Equal(t, 2, server.Calls())
+	assert.Equal(t, 1, getCalls)
+	assert.Equal(t, 1, postCalls)
 	assert.Zero(t, id)
 }
 
 func TestClient_UpdateGroupPermissions(t *testing.T) {
 
 	t.Run("Update Group Permissions - OK", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"count": 0,"items": []}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/groups/10bcc894-9b24-4b39-b26d-61622d4e163e/permissions", request.URL.String())
-					b, _ := io.ReadAll(request.Body)
-					assert.JSONEq(t, `[{"permissionName":"tenant-viewer","scope":"account","scopeType":"abcde"}]`, string(b))
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/groups/10bcc894-9b24-4b39-b26d-61622d4e163e/permissions", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			b, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `[{"permissionName":"tenant-viewer","scope":"account","scopeType":"abcde"}]`, string(b))
+			testutils.WriteJSON(w, http.StatusOK, `{"count": 0,"items": []}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), "10bcc894-9b24-4b39-b26d-61622d4e163e", []accountmanagement.PermissionsDto{{
 			PermissionName: "tenant-viewer",
 			Scope:          "account",
 			ScopeType:      "abcde",
 		},
 		})
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Update Group Permissions - API call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"error": "some-error"}`,
-					}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/groups/10bcc894-9b24-4b39-b26d-61622d4e163e/permissions", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error": "some-error"}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), "10bcc894-9b24-4b39-b26d-61622d4e163e", []accountmanagement.PermissionsDto{{
 			PermissionName: "tenant-viewer",
 			Scope:          "account",
 			ScopeType:      "abcde",
 		},
 		})
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 		assert.Error(t, err)
 		assert.Equal(t, "unable to update permissions of group with UUID 10bcc894-9b24-4b39-b26d-61622d4e163e (HTTP 500): {\"error\": \"some-error\"}", err.Error())
 	})
 
 	t.Run("Update Group Permissions - no group Id given", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, nil)
-		defer server.Close()
+		server, serverURL := newTestServer(t, testutils.NoCallsMux(t))
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), "", []accountmanagement.PermissionsDto{{
 			PermissionName: "perm1",
 			Scope:          "account",
@@ -475,75 +375,57 @@ func TestClient_UpdateGroupPermissions(t *testing.T) {
 		})
 		assert.Error(t, err)
 		assert.Equal(t, "group id must not be empty", err.Error())
-		assert.Equal(t, 0, server.Calls())
 	})
 
 	t.Run("Update Group Permissions - no permissions given", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"count": 0,"items": []}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/groups/10bcc894-9b24-4b39-b26d-61622d4e163e/permissions", request.URL.String())
-					b, _ := io.ReadAll(request.Body)
-					assert.JSONEq(t, `[]`, string(b))
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/groups/10bcc894-9b24-4b39-b26d-61622d4e163e/permissions", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			b, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `[]`, string(b))
+			testutils.WriteJSON(w, http.StatusOK, `{"count": 0,"items": []}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), "10bcc894-9b24-4b39-b26d-61622d4e163e", []accountmanagement.PermissionsDto{})
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("Update Group Permissions - nil permissions are sent as empty list", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					b, _ := io.ReadAll(request.Body)
-					assert.JSONEq(t, `[]`, string(b))
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			b, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `[]`, string(b))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), "10bcc894-9b24-4b39-b26d-61622d4e163e", nil)
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("Update Group Permissions - exactly MaxPermissionsSize permissions are overwritten in a single call", func(t *testing.T) {
 		permissions := makeTestPermissions("tenant-viewer", MaxPermissionsSize)
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, testGroupPermissionsPath, request.URL.String())
-					assert.Len(t, readPermissionsBody(t, request), MaxPermissionsSize)
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			assert.Len(t, readPermissionsBody(t, r), MaxPermissionsSize)
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, permissions)
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 }
 
@@ -582,53 +464,64 @@ func makeTestGetGroupPermissionsResponseBody(t *testing.T, permissions []account
 
 func readPermissionsBody(t *testing.T, request *http.Request) []accountmanagement.PermissionsDto {
 	t.Helper()
-	b, err := io.ReadAll(request.Body)
-	require.NoError(t, err)
 	var permissions []accountmanagement.PermissionsDto
-	require.NoError(t, json.Unmarshal(b, &permissions))
+	assert.NoError(t, json.NewDecoder(request.Body).Decode(&permissions))
 	return permissions
 }
 
-func getGroupPermissionsResponse(existing []accountmanagement.PermissionsDto) testutils.ResponseDef {
-	return testutils.ResponseDef{
-		GET: func(t *testing.T, request *http.Request) testutils.Response {
-			return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: makeTestGetGroupPermissionsResponseBody(t, existing)}
-		},
-		ValidateRequest: func(t *testing.T, request *http.Request) {
-			assert.Equal(t, testGroupPermissionsPath, request.URL.String())
-		},
-	}
+func handleGetGroupPermissions(t *testing.T, mux *http.ServeMux, existing []accountmanagement.PermissionsDto) *int {
+	t.Helper()
+	body := makeTestGetGroupPermissionsResponseBody(t, existing)
+	calls := 0
+	mux.HandleFunc("GET "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		testutils.WriteJSON(w, http.StatusOK, body)
+	})
+	return &calls
 }
 
-func addGroupPermissionsResponse(expected []accountmanagement.PermissionsDto) testutils.ResponseDef {
-	return testutils.ResponseDef{
-		POST: func(t *testing.T, request *http.Request) testutils.Response {
-			return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-		},
-		ValidateRequest: func(t *testing.T, request *http.Request) {
-			assert.Equal(t, testGroupPermissionsPath, request.URL.String())
-			expectedBody, err := json.Marshal(expected)
-			require.NoError(t, err)
-			actualBody, err := io.ReadAll(request.Body)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(expectedBody), string(actualBody))
-		},
+func handleAddGroupPermissions(t *testing.T, mux *http.ServeMux, expected ...[]accountmanagement.PermissionsDto) *int {
+	t.Helper()
+	expectedBodies := make([]string, 0, len(expected))
+	for _, e := range expected {
+		b, err := json.Marshal(e)
+		require.NoError(t, err)
+		expectedBodies = append(expectedBodies, string(b))
 	}
+	calls := 0
+	mux.HandleFunc("POST "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls > len(expectedBodies) {
+			t.Errorf("unexpected POST call nr. %d", calls)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		actualBody, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		assert.JSONEq(t, expectedBodies[calls-1], string(actualBody))
+		testutils.WriteJSON(w, http.StatusOK, `{}`)
+	})
+	return &calls
 }
 
-func removeGroupPermissionResponse(expected accountmanagement.PermissionsDto) testutils.ResponseDef {
-	return testutils.ResponseDef{
-		DELETE: func(t *testing.T, request *http.Request) testutils.Response {
-			return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-		},
-		ValidateRequest: func(t *testing.T, request *http.Request) {
-			assert.Equal(t, testGroupPermissionsPath, request.URL.Path)
-			query := request.URL.Query()
-			assert.Equal(t, expected.PermissionName, query.Get("permission-name"))
-			assert.Equal(t, expected.Scope, query.Get("scope"))
-			assert.Equal(t, expected.ScopeType, query.Get("scope-type"))
-		},
-	}
+func handleRemoveGroupPermissions(t *testing.T, mux *http.ServeMux, expected ...accountmanagement.PermissionsDto) *int {
+	t.Helper()
+	calls := 0
+	mux.HandleFunc("DELETE "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls > len(expected) {
+			t.Errorf("unexpected DELETE call nr. %d", calls)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		e := expected[calls-1]
+		query := r.URL.Query()
+		assert.Equal(t, e.PermissionName, query.Get("permission-name"))
+		assert.Equal(t, e.Scope, query.Get("scope"))
+		assert.Equal(t, e.ScopeType, query.Get("scope-type"))
+		testutils.WriteJSON(w, http.StatusOK, `{}`)
+	})
+	return &calls
 }
 
 func TestClient_UpdateGroupPermissions_AboveMaxPermissionsSize(t *testing.T) {
@@ -642,38 +535,33 @@ func TestClient_UpdateGroupPermissions_AboveMaxPermissionsSize(t *testing.T) {
 		toCreate := desired[50:]
 
 		// Expect: GET existing, 550 creations split into 250 + 250 + 50, then one DELETE per stale permission.
-		responses := []testutils.ResponseDef{
-			getGroupPermissionsResponse(existing),
-			addGroupPermissionsResponse(toCreate[:250]),
-			addGroupPermissionsResponse(toCreate[250:500]),
-			addGroupPermissionsResponse(toCreate[500:]),
-			removeGroupPermissionResponse(stale[0]),
-			removeGroupPermissionResponse(stale[1]),
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		mux := testutils.NoCallsMux(t)
+		getCalls := handleGetGroupPermissions(t, mux, existing)
+		addCalls := handleAddGroupPermissions(t, mux, toCreate[:250], toCreate[250:500], toCreate[500:])
+		removeCalls := handleRemoveGroupPermissions(t, mux, stale[0], stale[1])
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, desired)
 		assert.NoError(t, err)
-		assert.Equal(t, len(responses), server.Calls())
+		assert.Equal(t, 1, *getCalls)
+		assert.Equal(t, 3, *addCalls)
+		assert.Equal(t, 2, *removeCalls)
 	})
 
 	t.Run("no permissions exist yet - only additions are made", func(t *testing.T) {
 		desired := makeTestPermissions("tenant-viewer", MaxPermissionsSize+1)
 
-		responses := []testutils.ResponseDef{
-			getGroupPermissionsResponse(nil),
-			addGroupPermissionsResponse(desired[:MaxPermissionsSize]),
-			addGroupPermissionsResponse(desired[MaxPermissionsSize:]),
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		mux := testutils.NoCallsMux(t)
+		getCalls := handleGetGroupPermissions(t, mux, nil)
+		addCalls := handleAddGroupPermissions(t, mux, desired[:MaxPermissionsSize], desired[MaxPermissionsSize:])
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, desired)
 		assert.NoError(t, err)
-		assert.Equal(t, len(responses), server.Calls())
+		assert.Equal(t, 1, *getCalls)
+		assert.Equal(t, 2, *addCalls)
 	})
 
 	t.Run("all permissions already exist - no changes are made", func(t *testing.T) {
@@ -688,49 +576,45 @@ func TestClient_UpdateGroupPermissions_AboveMaxPermissionsSize(t *testing.T) {
 			existing[i].CreatedAt = &createdAt
 		}
 
-		responses := []testutils.ResponseDef{getGroupPermissionsResponse(existing)}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		mux := testutils.NoCallsMux(t)
+		getCalls := handleGetGroupPermissions(t, mux, existing)
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, desired)
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, *getCalls)
 	})
 
 	t.Run("getting existing permissions fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusInternalServerError, ResponseBody: `{"error": "some-error"}`}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error": "some-error"}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, makeTestPermissions("tenant-viewer", MaxPermissionsSize+1))
 		assert.EqualError(t, err, "unable to get permissions of group with UUID "+testGroupUUID+` (HTTP 500): {"error": "some-error"}`)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 
 	t.Run("getting existing permissions returns 404 - error instead of panic", func(t *testing.T) {
 		// handleClientResponseError treats 404 as success, so the empty result must be checked explicitly
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusNotFound, ResponseBody: `{}`}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusNotFound, `{}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, makeTestPermissions("tenant-viewer", MaxPermissionsSize+1))
 		assert.EqualError(t, err, "unable to get permissions of group with UUID "+testGroupUUID+": the received data is empty")
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 
 	t.Run("adding permissions fails - no further calls are made", func(t *testing.T) {
@@ -738,21 +622,20 @@ func TestClient_UpdateGroupPermissions_AboveMaxPermissionsSize(t *testing.T) {
 		stale := makeTestPermissions("tenant-admin", 1)
 
 		// the first chunk fails, so neither the second chunk nor the removal must be sent
-		responses := []testutils.ResponseDef{
-			getGroupPermissionsResponse(stale),
-			{
-				POST: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusBadRequest, ResponseBody: `{"error": "some-error"}`}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var postCalls int
+		mux := testutils.NoCallsMux(t)
+		getCalls := handleGetGroupPermissions(t, mux, stale)
+		mux.HandleFunc("POST "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			postCalls++
+			testutils.WriteJSON(w, http.StatusBadRequest, `{"error": "some-error"}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, desired)
 		assert.EqualError(t, err, "unable to create permissions of group with UUID "+testGroupUUID+` (HTTP 400): {"error": "some-error"}`)
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, *getCalls)
+		assert.Equal(t, 1, postCalls)
 	})
 
 	t.Run("removing a permission fails - no further calls are made", func(t *testing.T) {
@@ -761,329 +644,243 @@ func TestClient_UpdateGroupPermissions_AboveMaxPermissionsSize(t *testing.T) {
 		existing := append(slices.Clone(desired), stale...)
 
 		// the first removal fails, so the second one must not be sent
-		responses := []testutils.ResponseDef{
-			getGroupPermissionsResponse(existing),
-			{
-				DELETE: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusInternalServerError, ResponseBody: `{"error": "some-error"}`}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var deleteCalls int
+		mux := testutils.NoCallsMux(t)
+		getCalls := handleGetGroupPermissions(t, mux, existing)
+		mux.HandleFunc("DELETE "+testGroupPermissionsPath, func(w http.ResponseWriter, r *http.Request) {
+			deleteCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error": "some-error"}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updatePermissions(t.Context(), testGroupUUID, desired)
 		assert.EqualError(t, err, "unable to delete permissions of group with UUID "+testGroupUUID+` (HTTP 500): {"error": "some-error"}`)
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, *getCalls)
+		assert.Equal(t, 1, deleteCalls)
 	})
 }
 
 func TestClient_UpdatePolicyBindings(t *testing.T) {
 
 	t.Run("Update Account Policy Bindings - OK", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/account/abcde/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"policyUuids":["155a39a5-159f-475e-b2ff-681dad70896e"]}`, string(body))
-				},
-			},
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/account/abcde/bindings/155a39a5-159f-475e-b2ff-681dad70896e/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"boundaries" : ["11e8a1ca-7e75-4714-8f31-825d344094ae"]}`, string(body))
-				},
-			},
-		}
+		var groupBindingCalls, boundaryCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/account/abcde/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"policyUuids":["155a39a5-159f-475e-b2ff-681dad70896e"]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
+		mux.HandleFunc("PUT /iam/v1/repo/account/abcde/bindings/155a39a5-159f-475e-b2ff-681dad70896e/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			boundaryCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"boundaries" : ["11e8a1ca-7e75-4714-8f31-825d344094ae"]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateAccountPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {"11e8a1ca-7e75-4714-8f31-825d344094ae"}})
 		assert.NoError(t, err)
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
+		assert.Equal(t, 1, boundaryCalls)
 	})
 
 	t.Run("Update Account Policy Bindings - API call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"error" : "some-error"}`,
-					}
-				},
-			},
-		}
+		var groupBindingCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/account/abcde/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateAccountPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {}})
 		assert.Error(t, err)
 		assert.Equal(t, "unable to update policy binding between group with UUID 8b78ac8d-74fd-456f-bb19-13e078674745 and policies with UUIDs [155a39a5-159f-475e-b2ff-681dad70896e] (HTTP 500): {\"error\" : \"some-error\"}", err.Error())
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
 	})
 
 	t.Run("Update Account Policy Bindings - No group id given", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, nil)
-		defer server.Close()
+		server, serverURL := newTestServer(t, testutils.NoCallsMux(t))
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateAccountPolicyBindings(t.Context(), "", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {}})
 		assert.Error(t, err)
 		assert.Equal(t, "group id must not be empty", err.Error())
-		assert.Equal(t, 0, server.Calls())
 	})
 
 	t.Run("Update Account Policy Bindings - empty policy uuids given", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/account/abcde/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"policyUuids":[]}`, string(body))
-				},
-			},
-		}
+		var groupBindingCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/account/abcde/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"policyUuids":[]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateAccountPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{})
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
 	})
 
 	t.Run("Update Environment Policy Bindings - OK", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/env1234/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"policyUuids":["155a39a5-159f-475e-b2ff-681dad70896e"]}`, string(body))
-				},
-			},
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/env1234/bindings/155a39a5-159f-475e-b2ff-681dad70896e/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"boundaries" : ["11e8a1ca-7e75-4714-8f31-825d344094ae"]}`, string(body))
-				},
-			},
-		}
+		var groupBindingCalls, boundaryCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/environment/env1234/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"policyUuids":["155a39a5-159f-475e-b2ff-681dad70896e"]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
+		mux.HandleFunc("PUT /iam/v1/repo/environment/env1234/bindings/155a39a5-159f-475e-b2ff-681dad70896e/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			boundaryCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"boundaries" : ["11e8a1ca-7e75-4714-8f31-825d344094ae"]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateEnvironmentPolicyBindings(t.Context(), "env1234", "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {"11e8a1ca-7e75-4714-8f31-825d344094ae"}})
 		assert.NoError(t, err)
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
+		assert.Equal(t, 1, boundaryCalls)
 	})
 
 	t.Run("Update Environment Policy Bindings - API call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"error" : "some-error"}`,
-					}
-				},
-			},
-		}
+		var groupBindingCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/environment/env1234/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateEnvironmentPolicyBindings(t.Context(), "env1234", "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {}})
 		assert.Error(t, err)
 		assert.Equal(t, "unable to update policy binding between group with UUID 8b78ac8d-74fd-456f-bb19-13e078674745 and policies with UUIDs [155a39a5-159f-475e-b2ff-681dad70896e] (HTTP 500): {\"error\" : \"some-error\"}", err.Error())
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
 	})
 
 	t.Run("Update Environment Policy Bindings - No group id given", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, nil)
-		defer server.Close()
+		server, serverURL := newTestServer(t, testutils.NoCallsMux(t))
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateEnvironmentPolicyBindings(t.Context(), "env1234", "", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {}})
 		assert.Error(t, err)
 		assert.Equal(t, "group id must not be empty", err.Error())
-		assert.Equal(t, 0, server.Calls())
 	})
 
 	t.Run("Update Environment Policy Bindings - empty policy uuids given", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/env1234/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `{"policyUuids":[]}`, string(body))
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		var groupBindingCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/repo/environment/env1234/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			groupBindingCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `{"policyUuids":[]}`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateEnvironmentPolicyBindings(t.Context(), "env1234", "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{})
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, groupBindingCalls)
 	})
 
 	t.Run("Update Environment Policy Bindings - empty environment name given", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, nil)
-		defer server.Close()
+		server, serverURL := newTestServer(t, testutils.NoCallsMux(t))
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateEnvironmentPolicyBindings(t.Context(), "", "8b78ac8d-74fd-456f-bb19-13e078674745", map[string][]string{"155a39a5-159f-475e-b2ff-681dad70896e": {}})
 		assert.Error(t, err)
 		assert.Equal(t, "environment name must not be empty", err.Error())
-		assert.Equal(t, 0, server.Calls())
 	})
 }
 
 func TestClient_UpdateGroupBindings(t *testing.T) {
 
 	t.Run("Update Group Bindings - OK", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/users/8b78ac8d-74fd-456f-bb19-13e078674745/groups", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `["155a39a5-159f-475e-b2ff-681dad70896e"]`, string(body))
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/users/8b78ac8d-74fd-456f-bb19-13e078674745/groups", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `["155a39a5-159f-475e-b2ff-681dad70896e"]`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateGroupBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", []string{"155a39a5-159f-475e-b2ff-681dad70896e"})
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("Update Group Bindings - API call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"error" : "some-error"}`,
-					}
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/users/8b78ac8d-74fd-456f-bb19-13e078674745/groups", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateGroupBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", []string{"155a39a5-159f-475e-b2ff-681dad70896e"})
 		assert.Error(t, err)
 		assert.Equal(t, "unable to add user 8b78ac8d-74fd-456f-bb19-13e078674745 to groups [155a39a5-159f-475e-b2ff-681dad70896e] (HTTP 500): {\"error\" : \"some-error\"}", err.Error())
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("Update Group Bindings - No group id given", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, nil)
-		defer server.Close()
+		server, serverURL := newTestServer(t, testutils.NoCallsMux(t))
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateGroupBindings(t.Context(), "", []string{"155a39a5-159f-475e-b2ff-681dad70896e"})
 		assert.Error(t, err)
 		assert.Equal(t, "user id must not be empty", err.Error())
-		assert.Equal(t, 0, server.Calls())
 	})
 
 	t.Run("Update Group Bindings - empty policy uuids given", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/users/8b78ac8d-74fd-456f-bb19-13e078674745/groups", request.URL.String())
-					body, _ := io.ReadAll(request.Body)
-					require.JSONEq(t, `[]`, string(body))
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/users/8b78ac8d-74fd-456f-bb19-13e078674745/groups", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			body, _ := io.ReadAll(r.Body)
+			assert.JSONEq(t, `[]`, string(body))
+			testutils.WriteJSON(w, http.StatusOK, `{}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.updateGroupBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745", []string{})
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 }
 
 func TestClient_UpsertPolicy_UpdateExisting(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "name=Monaco+Test+Policy", r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{
    "policies": [
 	 {
 	   "uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d",
@@ -1091,36 +888,20 @@ func TestClient_UpsertPolicy_UpdateExisting(t *testing.T) {
 	   "description": "This is my policy"
 	 }
    ]
- }`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/policies?name=Monaco+Test+Policy", request.URL.String())
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d","name": "Monaco Test Policy", "tags": [], "description": "", "statementQuery":"", "statements": []}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/policies/256d42d9-5a75-49d8-94cf-673c45b9410d", request.URL.String())
-				body, _ := io.ReadAll(request.Body)
-				assert.JSONEq(t, `{
+ }`)
+	})
+	mux.HandleFunc("PUT /iam/v1/repo/account/abcde/policies/256d42d9-5a75-49d8-94cf-673c45b9410d", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		assert.JSONEq(t, `{
    "description": "Just a monaco test policy",
    "name": "Monaco Test Policy",
    "statementQuery": "ALLOW automation:workflows:read;"
  }`, string(body))
+		testutils.WriteJSON(w, http.StatusOK, `{"uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d","name": "Monaco Test Policy", "tags": [], "description": "", "statementQuery":"", "statements": []}`)
+	})
 
-			},
-		},
-	}
-
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertPolicy(t.Context(), "account", "abcde", "", Policy{
 		Name:           "Monaco Test Policy",
 		Description:    "Just a monaco test policy",
@@ -1131,12 +912,9 @@ func TestClient_UpsertPolicy_UpdateExisting(t *testing.T) {
 }
 
 func TestClient_UpsertPolicy_UpdateExisting_UpdateFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusOK, `{
    "policies": [
 	 {
 	   "uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d",
@@ -1144,23 +922,14 @@ func TestClient_UpsertPolicy_UpdateExisting_UpdateFails(t *testing.T) {
 	   "description": "This is my policy"
 	 }
    ]
- }`,
-				}
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+ }`)
+	})
+	mux.HandleFunc("PUT /iam/v1/repo/account/abcde/policies/256d42d9-5a75-49d8-94cf-673c45b9410d", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertPolicy(t.Context(), "account", "abcde", "", Policy{
 		Name:           "Monaco Test Policy",
 		Description:    "Just a monaco test policy",
@@ -1172,40 +941,23 @@ func TestClient_UpsertPolicy_UpdateExisting_UpdateFails(t *testing.T) {
 }
 
 func TestClient_UpsertPolicy_CreateNew(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"policies": []}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/policies?name=Monaco+Test+Policy", request.URL.String())
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"uuid": "5bc7ce51-a41f-47f3-a0ca-207c899c7747","name": "Monaco Test Policy",  "description": "Just a monaco test policy", "tags": [], "statementQuery": "ALLOW automation:workflows:read;", "statements":[]}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/policies", request.URL.String())
-				body, _ := io.ReadAll(request.Body)
-				assert.JSONEq(t, `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "name=Monaco+Test+Policy", r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{"policies": []}`)
+	})
+	mux.HandleFunc("POST /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		assert.JSONEq(t, `{
    "description": "Just a monaco test policy",
    "name": "Monaco Test Policy",
    "statementQuery": "ALLOW automation:workflows:read;"
  }`, string(body))
-			},
-		},
-	}
+		testutils.WriteJSON(w, http.StatusOK, `{"uuid": "5bc7ce51-a41f-47f3-a0ca-207c899c7747","name": "Monaco Test Policy",  "description": "Just a monaco test policy", "tags": [], "statementQuery": "ALLOW automation:workflows:read;", "statements":[]}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertPolicy(t.Context(), "account", "abcde", "", Policy{
 		Name:           "Monaco Test Policy",
 		Description:    "Just a monaco test policy",
@@ -1216,28 +968,16 @@ func TestClient_UpsertPolicy_CreateNew(t *testing.T) {
 }
 
 func TestClient_UpsertPolicy_CreateNew_CreateFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"policies": []}`,
-				}
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusOK, `{"policies": []}`)
+	})
+	mux.HandleFunc("POST /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertPolicy(t.Context(), "account", "abcde", "", Policy{
 		Name:           "Monaco Test Policy",
 		Description:    "Just a monaco test policy",
@@ -1249,20 +989,13 @@ func TestClient_UpsertPolicy_CreateNew_CreateFails(t *testing.T) {
 }
 
 func TestClient_UpsertPolicy_GetPoliciesFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/policies", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertPolicy(t.Context(), "account", "abcde", "", Policy{
 		Name:           "Monaco Test Policy",
 		Description:    "Just a monaco test policy",
@@ -1274,12 +1007,10 @@ func TestClient_UpsertPolicy_GetPoliciesFails(t *testing.T) {
 }
 
 func TestClient_GetGlobalPolicies(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/global/global/policies", func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{
    "policies": [
 	 {
 	   "uuid": "8d68fb35-0fa9-499e-b924-55f1629dc71e",
@@ -1292,18 +1023,11 @@ func TestClient_GetGlobalPolicies(t *testing.T) {
 	   "description": "I am policy 2"
 	 }
    ]
- }`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/global/global/policies", request.URL.String())
-			},
-		},
-	}
+ }`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	policiesMap, err := instance.getGlobalPolicies(t.Context())
 	assert.NoError(t, err)
 	assert.Len(t, policiesMap, 2)
@@ -1313,12 +1037,10 @@ func TestClient_GetGlobalPolicies(t *testing.T) {
 }
 
 func TestClient_UpsertBoundary_UpdateExisting(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "page=1&size=100", r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{
   "pageSize": 1,
   "pageNumber": 1,
   "totalCount": 1,
@@ -1333,18 +1055,16 @@ func TestClient_UpsertBoundary_UpdateExisting(t *testing.T) {
 	  "metadata": null
 	}
   ]
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", request.URL.String())
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+}`)
+	})
+	mux.HandleFunc("PUT /iam/v1/repo/account/abcde/boundaries/256d42d9-5a75-49d8-94cf-673c45b9410d", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		assert.JSONEq(t, `{
+   "name": "Monaco Test Boundary",
+   "boundaryQuery": "cloudautomation:event = \"goodbye\";",
+   "metadata": null
+ }`, string(body))
+		testutils.WriteJSON(w, http.StatusOK, `{
 	"uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d",
 	"name": "Monaco Test Boundary",
 	"tags": [],
@@ -1355,25 +1075,11 @@ func TestClient_UpsertBoundary_UpdateExisting(t *testing.T) {
 	"levelId": "abcde",
 	"statements": [],
 	"metadata": null
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries/256d42d9-5a75-49d8-94cf-673c45b9410d", request.URL.String())
-				body, _ := io.ReadAll(request.Body)
-				assert.JSONEq(t, `{
-   "name": "Monaco Test Boundary",
-   "boundaryQuery": "cloudautomation:event = \"goodbye\";",
-   "metadata": null
- }`, string(body))
+}`)
+	})
 
-			},
-		},
-	}
-
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertBoundary(t.Context(), "", Boundary{
 		Name:          "Monaco Test Boundary",
 		BoundaryQuery: "cloudautomation:event = \"goodbye\";",
@@ -1383,12 +1089,10 @@ func TestClient_UpsertBoundary_UpdateExisting(t *testing.T) {
 }
 
 func TestClient_UpsertBoundary_UpdateExisting_UpdateFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "page=1&size=100", r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{
   "pageSize": 1,
   "pageNumber": 1,
   "totalCount": 1,
@@ -1403,26 +1107,14 @@ func TestClient_UpsertBoundary_UpdateExisting_UpdateFails(t *testing.T) {
 	  "metadata": null
 	}
   ]
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", request.URL.String())
-			},
-		},
-		{
-			PUT: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+}`)
+	})
+	mux.HandleFunc("PUT /iam/v1/repo/account/abcde/boundaries/256d42d9-5a75-49d8-94cf-673c45b9410d", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertBoundary(t.Context(), "", Boundary{
 		Name:          "Monaco Test Boundary",
 		BoundaryQuery: "cloudautomation:event = \"goodbye\";",
@@ -1433,28 +1125,24 @@ func TestClient_UpsertBoundary_UpdateExisting_UpdateFails(t *testing.T) {
 }
 
 func TestClient_UpsertBoundary_CreateNew(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "page=1&size=100", r.URL.RawQuery)
+		testutils.WriteJSON(w, http.StatusOK, `{
   "pageSize": 0,
   "pageNumber": 1,
   "totalCount": 0,
   "content": []
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries?page=1&size=100", request.URL.String())
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+}`)
+	})
+	mux.HandleFunc("POST /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		assert.JSONEq(t, `{
+   "name": "Monaco Test Boundary",
+   "boundaryQuery": "cloudautomation:event = \"goodbye\";",
+   "metadata": null
+ }`, string(body))
+		testutils.WriteJSON(w, http.StatusOK, `{
 	"uuid": "256d42d9-5a75-49d8-94cf-673c45b9410d",
 	"name": "Monaco Test Boundary",
 	"tags": [],
@@ -1465,25 +1153,11 @@ func TestClient_UpsertBoundary_CreateNew(t *testing.T) {
 	"levelId": "abcde",
 	"statements": [],
 	"metadata": null
-}`,
-				}
-			},
-			ValidateRequest: func(t *testing.T, request *http.Request) {
-				assert.Equal(t, "/iam/v1/repo/account/abcde/boundaries", request.URL.String())
-				body, _ := io.ReadAll(request.Body)
-				assert.JSONEq(t, `{
-   "name": "Monaco Test Boundary",
-   "boundaryQuery": "cloudautomation:event = \"goodbye\";",
-   "metadata": null
- }`, string(body))
+}`)
+	})
 
-			},
-		},
-	}
-
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertBoundary(t.Context(), "", Boundary{
 		Name:          "Monaco Test Boundary",
 		BoundaryQuery: "cloudautomation:event = \"goodbye\";",
@@ -1493,33 +1167,21 @@ func TestClient_UpsertBoundary_CreateNew(t *testing.T) {
 }
 
 func TestClient_UpsertBoundary_CreateNew_CreateFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusOK, `{
   "pageSize": 0,
   "pageNumber": 1,
   "totalCount": 0,
   "content": []
-}`,
-				}
-			},
-		},
-		{
-			POST: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+}`)
+	})
+	mux.HandleFunc("POST /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertBoundary(t.Context(), "", Boundary{
 		Name:          "Monaco Test Boundary",
 		BoundaryQuery: "cloudautomation:event = \"goodbye\";",
@@ -1530,20 +1192,13 @@ func TestClient_UpsertBoundary_CreateNew_CreateFails(t *testing.T) {
 }
 
 func TestClient_UpsertBoundary_GetPoliciesFails(t *testing.T) {
-	responses := []testutils.ResponseDef{
-		{
-			GET: func(t *testing.T, request *http.Request) testutils.Response {
-				return testutils.Response{
-					ResponseCode: http.StatusInternalServerError,
-					ResponseBody: `{"error" : "some-error"}`,
-				}
-			},
-		},
-	}
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET /iam/v1/repo/account/abcde/boundaries", func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : "some-error"}`)
+	})
 
-	server := testutils.NewHTTPTestServer(t, responses)
-	defer server.Close()
-	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+	server, serverURL := newTestServer(t, mux)
+	instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 	id, err := instance.upsertBoundary(t.Context(), "", Boundary{
 		Name:          "Monaco Test Boundary",
 		BoundaryQuery: "cloudautomation:event = \"goodbye\";",
@@ -1556,188 +1211,115 @@ func TestClient_UpsertBoundary_GetPoliciesFails(t *testing.T) {
 func TestClient_DeleteAllEnvironmentPolicyBindings(t *testing.T) {
 
 	t.Run("Delete all Policy Bindings - delete call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/env/v2/accounts/abcde/environments", request.URL.String())
-				},
-			},
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-				},
-			},
-			{
-				DELETE: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{ "error" : "something went wrong}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/4136e779-3447-4d6f-8457-745dc23c00da/8b78ac8d-74fd-456f-bb19-13e078674745?forceMultiple=true", request.URL.String())
-				},
-			},
-		}
+		var envCalls, bindingCalls, deleteCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /env/v2/accounts/abcde/environments", func(w http.ResponseWriter, r *http.Request) {
+			envCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`)
+		})
+		mux.HandleFunc("GET /iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			bindingCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`)
+		})
+		mux.HandleFunc("DELETE /iam/v1/repo/environment/vsy13800/bindings/4136e779-3447-4d6f-8457-745dc23c00da/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			deleteCalls++
+			assert.Equal(t, "forceMultiple=true", r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{ "error" : "something went wrong}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.deleteAllEnvironmentPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.Error(t, err)
-		assert.Equal(t, 3, server.Calls())
+		assert.Equal(t, 1, envCalls)
+		assert.Equal(t, 1, bindingCalls)
+		assert.Equal(t, 1, deleteCalls)
 	})
 
 	t.Run("Delete all Policy Bindings - getting bindings call fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/env/v2/accounts/abcde/environments", request.URL.String())
-				},
-			},
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"error" : " something went wrong"}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-				},
-			},
-		}
+		var envCalls, bindingCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /env/v2/accounts/abcde/environments", func(w http.ResponseWriter, r *http.Request) {
+			envCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`)
+		})
+		mux.HandleFunc("GET /iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			bindingCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"error" : " something went wrong"}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.deleteAllEnvironmentPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.Error(t, err)
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, envCalls)
+		assert.Equal(t, 1, bindingCalls)
 	})
 
 	t.Run("Delete all Policy Bindings - getting environments fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusInternalServerError,
-						ResponseBody: `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true}]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/env/v2/accounts/abcde/environments", request.URL.String())
-				},
-			},
-		}
+		var envCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /env/v2/accounts/abcde/environments", func(w http.ResponseWriter, r *http.Request) {
+			envCalls++
+			testutils.WriteJSON(w, http.StatusInternalServerError, `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true}]}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.deleteAllEnvironmentPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.Error(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, envCalls)
 	})
 	t.Run("Delete all Policy Bindings - OK", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/env/v2/accounts/abcde/environments", request.URL.String())
-				},
-			},
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-				},
-			},
-			{
-				DELETE: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/4136e779-3447-4d6f-8457-745dc23c00da/8b78ac8d-74fd-456f-bb19-13e078674745?forceMultiple=true", request.URL.String())
-				},
-			},
-			{
-				DELETE: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/repo/environment/vsy13800/bindings/425179d0-791a-4aeb-8c87-c61207bfffd9/8b78ac8d-74fd-456f-bb19-13e078674745?forceMultiple=true", request.URL.String())
-				},
-			},
-		}
+		var envCalls, bindingCalls, firstDeleteCalls, secondDeleteCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /env/v2/accounts/abcde/environments", func(w http.ResponseWriter, r *http.Request) {
+			envCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":true,"name": "vsy13800"}]}`)
+		})
+		mux.HandleFunc("GET /iam/v1/repo/environment/vsy13800/bindings/groups/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			bindingCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`)
+		})
+		mux.HandleFunc("DELETE /iam/v1/repo/environment/vsy13800/bindings/4136e779-3447-4d6f-8457-745dc23c00da/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			firstDeleteCalls++
+			assert.Equal(t, "forceMultiple=true", r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`)
+		})
+		mux.HandleFunc("DELETE /iam/v1/repo/environment/vsy13800/bindings/425179d0-791a-4aeb-8c87-c61207bfffd9/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			secondDeleteCalls++
+			assert.Equal(t, "forceMultiple=true", r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{"policyUuids":["4136e779-3447-4d6f-8457-745dc23c00da","425179d0-791a-4aeb-8c87-c61207bfffd9"]}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.deleteAllEnvironmentPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.NoError(t, err)
-		assert.Equal(t, 4, server.Calls())
+		assert.Equal(t, 1, envCalls)
+		assert.Equal(t, 1, bindingCalls)
+		assert.Equal(t, 1, firstDeleteCalls)
+		assert.Equal(t, 1, secondDeleteCalls)
 	})
 
 	t.Run("Delete all Policy Bindings skips inactive ones", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":false,"name": "vsy13800"}]}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/env/v2/accounts/abcde/environments", request.URL.String())
-				},
-			},
-		}
+		var envCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /env/v2/accounts/abcde/environments", func(w http.ResponseWriter, r *http.Request) {
+			envCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{"data":[{"id":"vsy13800","url":"https://vsy13800.dev.dynatracelabs.com","active":false,"name": "vsy13800"}]}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		err := instance.deleteAllEnvironmentPolicyBindings(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.NoError(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, envCalls)
 	})
 
 }
@@ -1745,12 +1327,11 @@ func TestClient_DeleteAllEnvironmentPolicyBindings(t *testing.T) {
 func TestClient_getServiceUserEmailByUid(t *testing.T) {
 
 	t.Run("success if found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{
   "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
   "email": "8b78ac8d-74fd-456f-bb19-13e078674744@service.sso.dynatrace.com",
   "name": "service-user",
@@ -1758,110 +1339,83 @@ func TestClient_getServiceUserEmailByUid(t *testing.T) {
   "description": "string",
   "createdAt": "string",
   "groupUuid": "string"
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		email, err := instance.getServiceUserEmailByUid(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674744")
 		assert.NoError(t, err)
 		assert.Equal(t, "8b78ac8d-74fd-456f-bb19-13e078674744@service.sso.dynatrace.com", email)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 
 	t.Run("returns ResourceNotFoundError if not found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusNotFound,
-						ResponseBody: `{
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusNotFound, `{
   "error": true,
   "payload": null,
   "message": "Requested service user not found"
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByUid(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674744")
 		rnfErr := ResourceNotFoundError{}
 		assert.ErrorAs(t, err, &rnfErr)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 
 	t.Run("returns an error if failed", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-				},
-			},
-		}
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByUid(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.Error(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 
 	t.Run("returns an error if response empty", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674745", request.URL.String())
-				},
-			},
-		}
+		var getCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674745", func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByUid(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674745")
 		assert.ErrorContains(t, err, "the received data are empty")
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, getCalls)
 	})
 }
+
+const testServiceUsersPageQuery = "page=1&page-size=1000"
 
 func TestClient_getServiceUserEmailByName(t *testing.T) {
 
 	t.Run("success if found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -1873,32 +1427,25 @@ func TestClient_getServiceUserEmailByName(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		email, err := instance.getServiceUserEmailByName(t.Context(), "service-user")
 		assert.NoError(t, err)
 		assert.Equal(t, "8b78ac8d-74fd-456f-bb19-13e078674744@service.sso.dynatrace.com", email)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("returns ResourceNotFoundError if not found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674745",
@@ -1910,32 +1457,25 @@ func TestClient_getServiceUserEmailByName(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByName(t.Context(), "another-service-user")
 		rnfErr := &ResourceNotFoundError{}
 		assert.ErrorAs(t, err, &rnfErr)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("returns an error if multiple are found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -1955,154 +1495,114 @@ func TestClient_getServiceUserEmailByName(t *testing.T) {
     }
   ],
   "totalCount": 2
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByName(t.Context(), "service-user")
 		assert.ErrorContains(t, err, "found multiple service users")
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("returns an error if list failed", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByName(t.Context(), "service-user")
 		assert.Error(t, err)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("returns an error if response empty", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		_, err := instance.getServiceUserEmailByName(t.Context(), "service-user")
 		assert.ErrorContains(t, err, "the received data are empty")
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 }
 
 func TestClient_UpsertServiceUser(t *testing.T) {
 
 	t.Run("upsert with ID and update works", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674744", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.NoError(t, err)
 		assert.Equal(t, "8b78ac8d-74fd-456f-bb19-13e078674744", remoteId)
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("upsert with ID returns error if update fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674744", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "failed to update service user")
 
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("upsert with ID returns error if service user not found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusNotFound,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+		var putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusNotFound, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "8b78ac8d-74fd-456f-bb19-13e078674744", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "not found")
 
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("upsert with name succeeds", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls, putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -2114,68 +1614,50 @@ func TestClient_UpsertServiceUser(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Equal(t, "8b78ac8d-74fd-456f-bb19-13e078674744", remoteId)
 		assert.NoError(t, err)
 
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, listCalls)
+		assert.Equal(t, 1, putCalls)
 	})
 
 	t.Run("upsert with name list fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "failed to get service users")
 
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("upsert with name fails if multiple are found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -2195,33 +1677,26 @@ func TestClient_UpsertServiceUser(t *testing.T) {
     }
   ],
   "totalCount": 2
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "found multiple service users")
 
-		assert.Equal(t, 1, server.Calls())
+		assert.Equal(t, 1, listCalls)
 	})
 
 	t.Run("upsert with name creates if not found", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls, postCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -2233,18 +1708,11 @@ func TestClient_UpsertServiceUser(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-			{
-				POST: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+}`)
+		})
+		mux.HandleFunc("POST /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			postCalls++
+			testutils.WriteJSON(w, http.StatusOK, `{
   "uid": "8b78ac8d-74fd-456f-bb19-13e078674745",
   "email": "8b78ac8d-74fd-456f-bb19-13e078674745@service.sso.dynatrace.com",
   "name": "another-service-user",
@@ -2252,33 +1720,27 @@ func TestClient_UpsertServiceUser(t *testing.T) {
   "description": "string",
   "createdAt": "string",
   "groupUuid": "string"
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "another-service-user", Description: new("Another service user")})
 		assert.Equal(t, "8b78ac8d-74fd-456f-bb19-13e078674745", remoteId)
 		assert.NoError(t, err)
 
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, listCalls)
+		assert.Equal(t, 1, postCalls)
 	})
 
 	t.Run("upsert with name errors if not found but create fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls, postCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -2290,43 +1752,31 @@ func TestClient_UpsertServiceUser(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-			{
-				POST: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
+		mux.HandleFunc("POST /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			postCalls++
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "another-service-user", Description: new("Another service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "failed to create service user")
 
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, listCalls)
+		assert.Equal(t, 1, postCalls)
 	})
 
 	t.Run("upsert with name errors if update fails", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{
+		var listCalls, putCalls int
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("GET /iam/v1/accounts/abcde/service-users", func(w http.ResponseWriter, r *http.Request) {
+			listCalls++
+			assert.Equal(t, testServiceUsersPageQuery, r.URL.RawQuery)
+			testutils.WriteJSON(w, http.StatusOK, `{
   "results": [
     {
       "uid": "8b78ac8d-74fd-456f-bb19-13e078674744",
@@ -2338,33 +1788,21 @@ func TestClient_UpsertServiceUser(t *testing.T) {
     }
   ],
   "totalCount": 1
-}`,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users?page=1&page-size=1000", request.URL.String())
-				},
-			},
-			{
-				PUT: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusBadRequest,
-					}
-				},
-				ValidateRequest: func(t *testing.T, request *http.Request) {
-					assert.Equal(t, "/iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", request.URL.String())
-				},
-			},
-		}
+}`)
+		})
+		mux.HandleFunc("PUT /iam/v1/accounts/abcde/service-users/8b78ac8d-74fd-456f-bb19-13e078674744", func(w http.ResponseWriter, r *http.Request) {
+			putCalls++
+			testutils.WriteJSON(w, http.StatusBadRequest, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, responses)
-		defer server.Close()
+		server, serverURL := newTestServer(t, mux)
 
-		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(server.URL(), server.Client())))
+		instance := NewClient(account.AccountInfo{Name: "my-account", AccountUUID: "abcde"}, accounts.NewClient(rest.NewClient(serverURL, server.Client())))
 		remoteId, err := instance.upsertServiceUser(t.Context(), "", ServiceUser{Name: "service-user", Description: new("A service user")})
 		assert.Empty(t, remoteId)
 		assert.ErrorContains(t, err, "failed to update service user")
 
-		assert.Equal(t, 2, server.Calls())
+		assert.Equal(t, 1, listCalls)
+		assert.Equal(t, 1, putCalls)
 	})
 }

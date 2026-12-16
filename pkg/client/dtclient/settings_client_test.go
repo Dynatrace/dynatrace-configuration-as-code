@@ -41,10 +41,13 @@ import (
 
 func TestNewClassicSettingsClient(t *testing.T) {
 	t.Run("Client has correct URLs and settings API path", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{})
+		server := httptest.NewServer(testutils.NoCallsMux(t))
 		defer server.Close()
 
-		client, err := NewClassicSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+
+		client, err := NewClassicSettingsClient(corerest.NewClient(serverURL, server.Client()))
 		assert.NoError(t, err)
 		assert.Equal(t, settingsSchemaAPIPathClassic, client.settingsSchemaAPIPath)
 		assert.Equal(t, settingsObjectAPIPathClassic, client.settingsObjectAPIPath)
@@ -2475,42 +2478,34 @@ func TestSettingsClient_GetPermission(t *testing.T) {
 			name             string
 			id               string
 			expectedResponse PermissionObject
-			response         testutils.Response
+			statusCode       int
+			body             string
 		}{
 			{
-				name: "no access",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusNotFound,
-					ResponseBody: `{"error": {"code": 404, "message": "No permissions found for accessor"}}`,
-					ContentType:  "application/json",
-				},
+				name:       "no access",
+				id:         "12345",
+				statusCode: http.StatusNotFound,
+				body:       `{"error": {"code": 404, "message": "No permissions found for accessor"}}`,
 				expectedResponse: PermissionObject{
 					Permissions: []TypePermissions{},
 					Accessor:    &Accessor{Type: AllUsers},
 				},
 			},
 			{
-				name: "can view",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"permissions": ["r"], "accessor": {"type": "all-users"}}`,
-					ContentType:  "application/json",
-				},
+				name:       "can view",
+				id:         "12345",
+				statusCode: http.StatusOK,
+				body:       `{"permissions": ["r"], "accessor": {"type": "all-users"}}`,
 				expectedResponse: PermissionObject{
 					Permissions: []TypePermissions{Read},
 					Accessor:    &Accessor{Type: AllUsers},
 				},
 			},
 			{
-				name: "can edit",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{"permissions": ["r", "w"], "accessor": {"type": "all-users"}}`,
-					ContentType:  "application/json",
-				},
+				name:       "can edit",
+				id:         "12345",
+				statusCode: http.StatusOK,
+				body:       `{"permissions": ["r", "w"], "accessor": {"type": "all-users"}}`,
 				expectedResponse: PermissionObject{
 					Permissions: []TypePermissions{Read, Write},
 					Accessor:    &Accessor{Type: AllUsers},
@@ -2519,19 +2514,18 @@ func TestSettingsClient_GetPermission(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				getResponse := []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							assert.Contains(t, req.URL.String(), tt.id)
-							return tt.response
-						},
-					},
-				}
+				mux := testutils.NoCallsMux(t)
+				mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/"+tt.id+"/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+					testutils.WriteJSON(w, tt.statusCode, tt.body)
+				})
 
-				server := testutils.NewHTTPTestServer(t, getResponse)
+				server := httptest.NewServer(mux)
 				defer server.Close()
 
-				dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+				serverURL, err := url.Parse(server.URL)
+				require.NoError(t, err)
+
+				dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 				assert.NoError(t, err)
 
 				res, err := dcl.GetPermission(t.Context(), tt.id)
@@ -2542,50 +2536,45 @@ func TestSettingsClient_GetPermission(t *testing.T) {
 	})
 	t.Run("error cases", func(t *testing.T) {
 		tests := []struct {
-			name     string
-			id       string
-			response testutils.Response
+			name       string
+			id         string
+			statusCode int
+			body       string
 		}{
 			{
-				name: "api 500 error",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusBadGateway,
-					ResponseBody: `{"error": {"code": 502, "message": "Some message"}}`,
-					ContentType:  "application/json",
-				},
+				name:       "api 500 error",
+				id:         "12345",
+				statusCode: http.StatusBadGateway,
+				body:       `{"error": {"code": 502, "message": "Some message"}}`,
 			},
 			{
-				name: "api returns error json",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusOK,
-					ResponseBody: `{//}`,
-					ContentType:  "application/json",
-				},
+				name:       "api returns error json",
+				id:         "12345",
+				statusCode: http.StatusOK,
+				body:       `{//}`,
 			},
 			{
-				name:     "get called with no id",
-				id:       "",
-				response: testutils.Response{},
+				name: "get called with no id",
+				id:   "",
 			},
 		}
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				getResponse := []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							assert.Contains(t, req.URL.String(), tt.id)
-							return tt.response
-						},
-					},
+				mux := testutils.NoCallsMux(t)
+				if tt.id != "" {
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/"+tt.id+"/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, tt.statusCode, tt.body)
+					})
 				}
 
-				server := testutils.NewHTTPTestServer(t, getResponse)
+				server := httptest.NewServer(mux)
 				defer server.Close()
 
-				dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+				serverURL, err := url.Parse(server.URL)
+				require.NoError(t, err)
+
+				dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 				assert.NoError(t, err)
 
 				res, err := dcl.GetPermission(t.Context(), tt.id)
@@ -2602,30 +2591,20 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 			name             string
 			id               string
 			PermissionObject PermissionObject
-			responses        []testutils.ResponseDef
+			mux              func(t *testing.T) *http.ServeMux
 		}{
 			{
 				name: "update read write permission",
 				id:   "12345",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{
-								ResponseCode: http.StatusOK,
-								ResponseBody: `{}`,
-							}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					}, {
-						PUT: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusOK}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusOK, `{}`)
+					})
+					mux.HandleFunc("PUT /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusOK, "")
+					})
+					return mux
 				},
 				PermissionObject: PermissionObject{
 					Permissions: []TypePermissions{Read, Write},
@@ -2635,22 +2614,15 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 			{
 				name: "create write permission",
 				id:   "12345",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusNotFound, ResponseBody: `{}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					}, {
-						POST: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusCreated}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusNotFound, `{}`)
+					})
+					mux.HandleFunc("POST /platform/classic/environment-api/v2/settings/objects/12345/permissions", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusCreated, "")
+					})
+					return mux
 				},
 				PermissionObject: PermissionObject{
 					Permissions: []TypePermissions{Write},
@@ -2660,10 +2632,13 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				server := testutils.NewHTTPTestServer(t, tt.responses)
+				server := httptest.NewServer(tt.mux(t))
 				defer server.Close()
 
-				dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+				serverURL, err := url.Parse(server.URL)
+				require.NoError(t, err)
+
+				dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 				assert.NoError(t, err)
 
 				err = dcl.UpsertPermission(t.Context(), tt.id, tt.PermissionObject)
@@ -2676,27 +2651,20 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 			name             string
 			id               string
 			PermissionObject PermissionObject
-			responses        []testutils.ResponseDef
+			mux              func(t *testing.T) *http.ServeMux
 		}{
 			{
 				name: "not found on GET error on create",
 				id:   "12345",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusNotFound, ResponseBody: `{"error": {"code": 400, "message": "Not found error message."}}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					}, {
-						POST: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusBadRequest}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusNotFound, `{"error": {"code": 400, "message": "Not found error message."}}`)
+					})
+					mux.HandleFunc("POST /platform/classic/environment-api/v2/settings/objects/12345/permissions", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusBadRequest, "")
+					})
+					return mux
 				},
 				PermissionObject: PermissionObject{
 					Permissions: []TypePermissions{Read, Write},
@@ -2706,22 +2674,15 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 			{
 				name: "500 on put",
 				id:   "12345",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					}, {
-						PUT: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusBadGateway}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusOK, `{}`)
+					})
+					mux.HandleFunc("PUT /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusBadGateway, "")
+					})
+					return mux
 				},
 				PermissionObject: PermissionObject{
 					Permissions: []TypePermissions{Read, Write},
@@ -2731,15 +2692,12 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 			{
 				name: "500 on GET",
 				id:   "12345",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusBadGateway}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/12345/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, http.StatusBadGateway, "")
+					})
+					return mux
 				},
 				PermissionObject: PermissionObject{
 					Permissions: []TypePermissions{Read, Write},
@@ -2747,49 +2705,42 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 				},
 			},
 			{
-				name: "missing id",
-				id:   "",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							assert.Contains(t, req.URL.String(), "12345")
-						},
-					},
-				},
+				name:             "missing id",
+				id:               "",
+				mux:              testutils.NoCallsMux,
 				PermissionObject: PermissionObject{},
 			},
 			{
 				name: "fails after retry on 403",
 				id:   "id",
-				responses: []testutils.ResponseDef{
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusForbidden, ResponseBody: `{}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							require.Equal(t, req.URL.Query().Get("adminAccess"), "true")
-						},
-					},
-					{
-						GET: func(t *testing.T, req *http.Request) testutils.Response {
-							return testutils.Response{ResponseCode: http.StatusForbidden, ResponseBody: `{}`}
-						},
-						ValidateRequest: func(t *testing.T, req *http.Request) {
-							require.Equal(t, req.URL.Query().Get("adminAccess"), "false")
-						},
-					},
+				mux: func(t *testing.T) *http.ServeMux {
+					mux := testutils.NoCallsMux(t)
+					getCalls := 0
+					mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/id/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						getCalls++
+						switch getCalls {
+						case 1:
+							assert.Equal(t, "true", r.URL.Query().Get("adminAccess"))
+						case 2:
+							assert.Equal(t, "false", r.URL.Query().Get("adminAccess"))
+						default:
+							t.Errorf("unexpected call %d to %s %s", getCalls, r.Method, r.URL)
+						}
+						testutils.WriteJSON(w, http.StatusForbidden, `{}`)
+					})
+					return mux
 				},
 			},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				server := testutils.NewHTTPTestServer(t, tt.responses)
+				server := httptest.NewServer(tt.mux(t))
 				defer server.Close()
 
-				dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+				serverURL, err := url.Parse(server.URL)
+				require.NoError(t, err)
+
+				dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 				assert.NoError(t, err)
 
 				err = dcl.UpsertPermission(t.Context(), tt.id, tt.PermissionObject)
@@ -2799,33 +2750,32 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 	})
 
 	t.Run("succeeds after retry on 403", func(t *testing.T) {
-		responses := []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusForbidden, ResponseBody: `{}`}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "true")
-				},
-			},
-			{
-				GET: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: `{}`}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "false")
-				},
-			},
-			{
-				PUT: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusOK}
-				},
-			},
-		}
-		server := testutils.NewHTTPTestServer(t, responses)
+		mux := testutils.NoCallsMux(t)
+		getCalls := 0
+		mux.HandleFunc("GET /platform/classic/environment-api/v2/settings/objects/id/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+			getCalls++
+			switch getCalls {
+			case 1:
+				assert.Equal(t, "true", r.URL.Query().Get("adminAccess"))
+				testutils.WriteJSON(w, http.StatusForbidden, `{}`)
+			case 2:
+				assert.Equal(t, "false", r.URL.Query().Get("adminAccess"))
+				testutils.WriteJSON(w, http.StatusOK, `{}`)
+			default:
+				t.Errorf("unexpected call %d to %s %s", getCalls, r.Method, r.URL)
+			}
+		})
+		mux.HandleFunc("PUT /platform/classic/environment-api/v2/settings/objects/id/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
+
+		server := httptest.NewServer(mux)
 		defer server.Close()
 
-		dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+
+		dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 		require.NoError(t, err)
 
 		err = dcl.UpsertPermission(t.Context(), "id", PermissionObject{Permissions: []TypePermissions{Read, Write}})
@@ -2836,19 +2786,18 @@ func TestSettingsClient_UpsertPermission(t *testing.T) {
 func TestSettingsClient_DeletePermission(t *testing.T) {
 	t.Run("success cases", func(t *testing.T) {
 		const id = "some-id"
-		delResponse := []testutils.ResponseDef{
-			{
-				DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-					assert.Contains(t, req.URL.String(), id)
-					return testutils.Response{ResponseCode: http.StatusOK}
-				},
-			},
-		}
+		mux := testutils.NoCallsMux(t)
+		mux.HandleFunc("DELETE /platform/classic/environment-api/v2/settings/objects/"+id+"/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+			testutils.WriteJSON(w, http.StatusOK, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, delResponse)
+		server := httptest.NewServer(mux)
 		defer server.Close()
 
-		dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+
+		dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 		assert.NoError(t, err)
 
 		err = dcl.DeletePermission(t.Context(), id)
@@ -2857,40 +2806,38 @@ func TestSettingsClient_DeletePermission(t *testing.T) {
 
 	t.Run("error cases", func(t *testing.T) {
 		tests := []struct {
-			name     string
-			id       string
-			response testutils.Response
+			name       string
+			id         string
+			statusCode int
+			body       string
 		}{
 			{
-				name: "api 500 error",
-				id:   "12345",
-				response: testutils.Response{
-					ResponseCode: http.StatusBadGateway,
-					ResponseBody: `{"error": {"code": 502, "message": "Some message"}}`,
-					ContentType:  "application/json",
-				},
+				name:       "api 500 error",
+				id:         "12345",
+				statusCode: http.StatusBadGateway,
+				body:       `{"error": {"code": 502, "message": "Some message"}}`,
 			},
 			{
-				name:     "no id set",
-				id:       "",
-				response: testutils.Response{},
+				name: "no id set",
+				id:   "",
 			},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				delResponse := []testutils.ResponseDef{
-					{
-						DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-							assert.Contains(t, req.URL.String(), tt.id)
-							return tt.response
-						},
-					},
+				mux := testutils.NoCallsMux(t)
+				if tt.id != "" {
+					mux.HandleFunc("DELETE /platform/classic/environment-api/v2/settings/objects/"+tt.id+"/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+						testutils.WriteJSON(w, tt.statusCode, tt.body)
+					})
 				}
 
-				server := testutils.NewHTTPTestServer(t, delResponse)
+				server := httptest.NewServer(mux)
 				defer server.Close()
 
-				dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+				serverURL, err := url.Parse(server.URL)
+				require.NoError(t, err)
+
+				dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 				assert.NoError(t, err)
 
 				err = dcl.DeletePermission(t.Context(), tt.id)
@@ -2900,29 +2847,28 @@ func TestSettingsClient_DeletePermission(t *testing.T) {
 	})
 
 	t.Run("fails after retry on 403", func(t *testing.T) {
-		delResponse := []testutils.ResponseDef{
-			{
-				DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusForbidden}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "true")
-				},
-			},
-			{
-				DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusForbidden}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "false")
-				},
-			},
-		}
+		mux := testutils.NoCallsMux(t)
+		deleteCalls := 0
+		mux.HandleFunc("DELETE /platform/classic/environment-api/v2/settings/objects/id/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+			deleteCalls++
+			switch deleteCalls {
+			case 1:
+				assert.Equal(t, "true", r.URL.Query().Get("adminAccess"))
+			case 2:
+				assert.Equal(t, "false", r.URL.Query().Get("adminAccess"))
+			default:
+				t.Errorf("unexpected call %d to %s %s", deleteCalls, r.Method, r.URL)
+			}
+			testutils.WriteJSON(w, http.StatusForbidden, "")
+		})
 
-		server := testutils.NewHTTPTestServer(t, delResponse)
+		server := httptest.NewServer(mux)
 		defer server.Close()
 
-		dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+
+		dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 		assert.NoError(t, err)
 
 		err = dcl.DeletePermission(t.Context(), "id")
@@ -2930,29 +2876,29 @@ func TestSettingsClient_DeletePermission(t *testing.T) {
 	})
 
 	t.Run("succeeds after retry on 403", func(t *testing.T) {
-		delResponse := []testutils.ResponseDef{
-			{
-				DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusForbidden}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "true")
-				},
-			},
-			{
-				DELETE: func(t *testing.T, req *http.Request) testutils.Response {
-					return testutils.Response{ResponseCode: http.StatusOK, ResponseBody: "{}"}
-				},
-				ValidateRequest: func(t *testing.T, req *http.Request) {
-					require.Equal(t, req.URL.Query().Get("adminAccess"), "false")
-				},
-			},
-		}
+		mux := testutils.NoCallsMux(t)
+		deleteCalls := 0
+		mux.HandleFunc("DELETE /platform/classic/environment-api/v2/settings/objects/id/permissions/all-users", func(w http.ResponseWriter, r *http.Request) {
+			deleteCalls++
+			switch deleteCalls {
+			case 1:
+				assert.Equal(t, "true", r.URL.Query().Get("adminAccess"))
+				testutils.WriteJSON(w, http.StatusForbidden, "")
+			case 2:
+				assert.Equal(t, "false", r.URL.Query().Get("adminAccess"))
+				testutils.WriteJSON(w, http.StatusOK, "{}")
+			default:
+				t.Errorf("unexpected call %d to %s %s", deleteCalls, r.Method, r.URL)
+			}
+		})
 
-		server := testutils.NewHTTPTestServer(t, delResponse)
+		server := httptest.NewServer(mux)
 		defer server.Close()
 
-		dcl, err := NewPlatformSettingsClient(corerest.NewClient(server.URL(), server.Client()))
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
+
+		dcl, err := NewPlatformSettingsClient(corerest.NewClient(serverURL, server.Client()))
 		assert.NoError(t, err)
 
 		err = dcl.DeletePermission(t.Context(), "id")
