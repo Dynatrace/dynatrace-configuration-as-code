@@ -20,94 +20,72 @@ package metadata
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	corerest "github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
 	"github.com/dynatrace/dynatrace-configuration-as-code-core/testutils"
 )
 
+func newClassicEnvironmentDomainServer(t *testing.T, statusCode int, body string) (*httptest.Server, *url.URL) {
+	t.Helper()
+	mux := testutils.NoCallsMux(t)
+	mux.HandleFunc("GET "+ClassicEnvironmentDomainPath, func(w http.ResponseWriter, r *http.Request) {
+		testutils.WriteJSON(w, statusCode, body)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	return server, serverURL
+}
+
 func TestGetDynatraceClassicURL(t *testing.T) {
 
 	t.Run("client GET error results in error", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{})
+		server := httptest.NewServer(testutils.NoCallsMux(t))
 		defer server.Close()
+		serverURL, err := url.Parse(server.URL)
+		require.NoError(t, err)
 
-		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(server.URL(), server.FaultyClient()))
+		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(serverURL, &http.Client{Transport: &testutils.ErrorTransport{}}))
 		assert.Empty(t, classicURL)
 		assert.Error(t, err)
 	})
 
 	t.Run("server responds with code != 200 results in error", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusNotFound,
-						ResponseBody: "{}",
-					}
-				},
-			},
-		})
-		defer server.Close()
+		server, serverURL := newClassicEnvironmentDomainServer(t, http.StatusNotFound, "{}")
 
-		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(server.URL(), server.Client()))
+		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(serverURL, server.Client()))
 		assert.Empty(t, classicURL)
 		assert.Error(t, err)
 	})
 
 	t.Run("unauthorized response on non-platform URL hints at classic URL misuse", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusUnauthorized,
-						ResponseBody: "{}",
-					}
-				},
-			},
-		})
-		defer server.Close()
+		server, serverURL := newClassicEnvironmentDomainServer(t, http.StatusUnauthorized, "{}")
 
 		// the test server URL does not match the Platform URL pattern (.apps.)
-		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(server.URL(), server.Client()))
+		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(serverURL, server.Client()))
 		assert.Empty(t, classicURL)
 		assert.ErrorContains(t, err, "does not look like a Dynatrace Platform URL")
 	})
 
 	t.Run("server response with invalid data", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: "}",
-					}
-				},
-			},
-		})
-		defer server.Close()
+		server, serverURL := newClassicEnvironmentDomainServer(t, http.StatusOK, "}")
 
-		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(server.URL(), server.Client()))
+		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(serverURL, server.Client()))
 		assert.Empty(t, classicURL)
 		assert.Error(t, err)
 	})
 
 	t.Run("server response with valid data", func(t *testing.T) {
-		server := testutils.NewHTTPTestServer(t, []testutils.ResponseDef{
-			{
-				GET: func(t *testing.T, request *http.Request) testutils.Response {
-					return testutils.Response{
-						ResponseCode: http.StatusOK,
-						ResponseBody: `{"domain" : "https://classic.env.com"}`,
-					}
-				},
-			},
-		})
-		defer server.Close()
+		server, serverURL := newClassicEnvironmentDomainServer(t, http.StatusOK, `{"domain" : "https://classic.env.com"}`)
 
-		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(server.URL(), server.Client()))
+		classicURL, err := GetDynatraceClassicURL(t.Context(), *corerest.NewClient(serverURL, server.Client()))
 		assert.EqualValues(t, "https://classic.env.com", classicURL)
 		assert.NoError(t, err)
 	})
