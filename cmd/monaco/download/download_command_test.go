@@ -31,6 +31,8 @@ import (
 )
 
 func TestGetDownloadCommand(t *testing.T) {
+	t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
+
 	defaultOnlyOptions := OnlyOptions{
 		OnlySettingsFlag:   false,
 		OnlyApisFlag:       false,
@@ -39,6 +41,7 @@ func TestGetDownloadCommand(t *testing.T) {
 		OnlyDocumentsFlag:  false,
 		OnlyBucketsFlag:    false,
 		OnlyAutomationFlag: false,
+		OnlySyntheticFlag:  false,
 	}
 
 	t.Run("URL and manifest are mutually exclusive", func(t *testing.T) {
@@ -456,13 +459,14 @@ func TestGetDownloadCommand(t *testing.T) {
 				OnlyDocumentsFlag:  true,
 				OnlyBucketsFlag:    true,
 				OnlyAutomationFlag: true,
+				OnlySyntheticFlag:  true,
 			},
 		}
 
 		m := newMonaco(t)
 		m.EXPECT().DownloadConfigs(gomock.Any(), gomock.Any(), gomock.Eq(expected)).Return(nil)
 
-		err := m.download("--url test.url --oauth-client-id id --oauth-client-secret secret --only-apis --only-settings --only-automation --only-documents --only-buckets --only-segments --only-slo-v2")
+		err := m.download("--url test.url --oauth-client-id id --oauth-client-secret secret --only-apis --only-settings --only-automation --only-documents --only-buckets --only-segments --only-slo-v2 --only-synthetic-v2")
 		assert.NoError(t, err)
 	})
 }
