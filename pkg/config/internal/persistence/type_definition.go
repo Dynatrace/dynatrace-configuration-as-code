@@ -59,7 +59,7 @@ type PermissionDefinition struct {
 }
 
 type AutomationDefinition struct {
-	Resource config.AutomationResource `yaml:"resource" json:"resource"`
+	Resource config.AutomationResource `yaml:"resource" json:"resource" mapstructure:"resource"`
 }
 
 type SyntheticDefinition struct {
