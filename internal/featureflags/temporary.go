@@ -48,6 +48,6 @@ var temporaryDefaultValues = map[FeatureFlag]defaultValue{
 	OnlyCreateReferencesInStringValues: false,
 	SanitizeBucketNames:                true,
 	PlatformToken:                      true,
-	CredentialVaultV2:                  false,
-	SyntheticV2:                        false,
+	CredentialVaultV2:                  true,
+	SyntheticV2:                        true,
 }
