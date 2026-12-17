@@ -46,6 +46,9 @@ const (
 	environment  = "platform_env"
 )
 
+// GET may return a location but PUT may still return 404
+var locationEventualConsistencyTime = 20 * time.Second
+
 func TestSyntheticV2(t *testing.T) {
 	t.Setenv(featureflags.SyntheticV2.EnvName(), "true")
 	t.Setenv(featureflags.CredentialVaultV2.EnvName(), "true")
@@ -63,11 +66,10 @@ func TestSyntheticV2(t *testing.T) {
 
 			deploy(t, fs, "location")
 			waitToExist()
-			// additional sleep. GET may return it but PUT may still return 404
-			time.Sleep(10 * time.Second)
+			time.Sleep(locationEventualConsistencyTime)
 
 			deploy(t, fs, "location")
-			time.Sleep(5 * time.Second)
+			time.Sleep(locationEventualConsistencyTime)
 
 			waitToExist()
 		})
@@ -87,7 +89,7 @@ func TestSyntheticV2(t *testing.T) {
 
 			deploy(t, fs, "monitor")
 			waitToExist()
-			time.Sleep(10 * time.Second)
+			time.Sleep(locationEventualConsistencyTime)
 			// the second deployment must find the monitor via its externalId and update it instead of creating a new one
 			deploy(t, fs, "monitor")
 			time.Sleep(5 * time.Second)
@@ -110,7 +112,7 @@ func TestSyntheticV2(t *testing.T) {
 			// the first deployment creates the location right before the monitors that reference it
 			deploy(t, fs, "monitors")
 			waitToExist()
-			time.Sleep(10 * time.Second)
+			time.Sleep(locationEventualConsistencyTime)
 			deploy(t, fs, "monitors")
 			time.Sleep(5 * time.Second)
 
