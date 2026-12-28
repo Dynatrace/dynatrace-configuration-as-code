@@ -161,6 +161,7 @@
                               "notebook",
                               "launchpad",
                               "markdown",
+                              "page",
                               "onion-logs-dashboard",
                               "ai-agent-definition",
                               "ai-agent-resource"
