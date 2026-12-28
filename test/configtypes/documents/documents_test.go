@@ -26,6 +26,7 @@ import (
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	manifestloader "github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/manifest/loader"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/test/internal/monaco"
@@ -121,10 +122,21 @@ func TestDocuments(t *testing.T) {
 			assert.Len(t, result.Responses, 2)
 
 			// check that documents of the newer types were created with the right type
-			for _, kind := range []string{"onion-logs-dashboard", "ai-agent-definition", "ai-agent-resource"} {
+			for _, kind := range []string{"markdown", "page", "investigation", "onion-logs-dashboard", "ai-agent-definition", "ai-agent-resource"} {
 				result, err = clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("name='my-%s_%s' and type='%s'", kind, testContext.Suffix, kind))
 				assert.NoError(t, err)
 				assert.Len(t, result.Responses, 1, "expected one document of type %s", kind)
 			}
+
+			// check that the investigation's item points to the id the notebook got on deploy
+			notebooks, err := clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("name='my-notebook_%s'", testContext.Suffix))
+			require.NoError(t, err)
+			require.Len(t, notebooks.Responses, 1)
+			investigations, err := clientSet.DocumentClient.List(t.Context(), fmt.Sprintf("name='my-investigation_%s' and type='investigation'", testContext.Suffix))
+			require.NoError(t, err)
+			require.Len(t, investigations.Responses, 1)
+			investigation, err := clientSet.DocumentClient.Get(t.Context(), investigations.Responses[0].ID)
+			require.NoError(t, err)
+			assert.Contains(t, string(investigation.Data), fmt.Sprintf("%q", notebooks.Responses[0].ID))
 		})
 }

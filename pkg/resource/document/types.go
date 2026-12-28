@@ -21,12 +21,22 @@ import (
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/pkg/config"
 )
 
+// Document types that the core library's documents client does not name yet. The client accepts any type string.
+const (
+	markdownDocumentType      documents.DocumentType = "markdown"
+	pageDocumentType          documents.DocumentType = "page"
+	investigationDocumentType documents.DocumentType = "investigation"
+)
+
 // supportedDocumentTypes are all document types supported by Monaco.
 // due to the current test setup, the types must be downloaded in order. This should be changed eventually.
 var supportedDocumentTypes = []documents.DocumentType{
 	documents.Dashboard,
 	documents.Notebook,
 	documents.Launchpad,
+	markdownDocumentType,
+	pageDocumentType,
+	investigationDocumentType,
 	documents.OnionLogsDashboard,
 	documents.AIAgentDefinition,
 	documents.AIAgentResource,
@@ -37,6 +47,9 @@ var documentTypeToKind = map[string]config.DocumentKind{
 	documents.Dashboard:          config.DashboardKind,
 	documents.Notebook:           config.NotebookKind,
 	documents.Launchpad:          config.LaunchpadKind,
+	markdownDocumentType:         config.MarkdownKind,
+	pageDocumentType:             config.PageKind,
+	investigationDocumentType:    config.InvestigationKind,
 	documents.OnionLogsDashboard: config.OnionLogsDashboardKind,
 	documents.AIAgentDefinition:  config.AIAgentDefinitionKind,
 	documents.AIAgentResource:    config.AIAgentResourceKind,
@@ -47,6 +60,9 @@ var documentKindToType = map[config.DocumentKind]documents.DocumentType{
 	config.DashboardKind:          documents.Dashboard,
 	config.NotebookKind:           documents.Notebook,
 	config.LaunchpadKind:          documents.Launchpad,
+	config.MarkdownKind:           markdownDocumentType,
+	config.PageKind:               pageDocumentType,
+	config.InvestigationKind:      investigationDocumentType,
 	config.OnionLogsDashboardKind: documents.OnionLogsDashboard,
 	config.AIAgentDefinitionKind:  documents.AIAgentDefinition,
 	config.AIAgentResourceKind:    documents.AIAgentResource,

@@ -1,0 +1,10 @@
+configs:
+- id: my-page
+  config:
+    name: my-page
+    template: page.json
+    skip: false
+  type:
+    document:
+      kind: page
+      private: true
