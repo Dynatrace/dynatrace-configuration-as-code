@@ -1,0 +1,10 @@
+configs:
+- id: my-markdown
+  config:
+    name: my-markdown
+    template: markdown.md
+    skip: false
+  type:
+    document:
+      kind: markdown
+      private: true

@@ -132,13 +132,14 @@ type DocumentType struct {
 	Description *string
 }
 
-// DocumentKind defines the type of document. Currently, it can be a dashboard, a notebook, a launchpad, an onion-logs-dashboard, an ai-agent-definition, or an ai-agent-resource.
+// DocumentKind defines the type of document. KnownDocumentKinds lists the kinds Monaco supports.
 type DocumentKind string
 
 const (
 	DashboardKind DocumentKind = "dashboard"
 	NotebookKind  DocumentKind = "notebook"
 	LaunchpadKind DocumentKind = "launchpad"
+	MarkdownKind  DocumentKind = "markdown"
 
 	OnionLogsDashboardKind DocumentKind = "onion-logs-dashboard"
 	AIAgentDefinitionKind  DocumentKind = "ai-agent-definition"
@@ -149,6 +150,7 @@ var KnownDocumentKinds = []DocumentKind{
 	DashboardKind,
 	NotebookKind,
 	LaunchpadKind,
+	MarkdownKind,
 	OnionLogsDashboardKind,
 	AIAgentDefinitionKind,
 	AIAgentResourceKind,
@@ -172,7 +174,7 @@ const (
 // ContentFormat returns the content format of the document kind, or an error if the kind is unknown.
 func (k DocumentKind) ContentFormat() (DocumentContentFormat, error) {
 	switch k {
-	case AIAgentDefinitionKind, AIAgentResourceKind:
+	case MarkdownKind, AIAgentDefinitionKind, AIAgentResourceKind:
 		return DocumentContentFormatMarkdown, nil
 	case DashboardKind, NotebookKind, LaunchpadKind, OnionLogsDashboardKind:
 		return DocumentContentFormatJSON, nil

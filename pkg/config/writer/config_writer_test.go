@@ -1632,8 +1632,9 @@ func TestExtractTemplate_FileExtensionDependsOnDocumentKind(t *testing.T) {
 		templateID   string
 		expectedName string
 	}{
-		{"markdown document", config.DocumentType{Kind: config.AIAgentResourceKind}, "markdown-doc", "markdown-doc.md"},
-		{"json document", config.DocumentType{Kind: config.DashboardKind}, "json-doc", "json-doc.json"},
+		{"dashboard document", config.DocumentType{Kind: config.DashboardKind}, "dashboard-doc", "dashboard-doc.json"},
+		{"markdown document", config.DocumentType{Kind: config.MarkdownKind}, "markdown-doc", "markdown-doc.md"},
+		{"ai-agent-resource document", config.DocumentType{Kind: config.AIAgentResourceKind}, "ai-agent-resource-doc", "ai-agent-resource-doc.md"},
 		{"non-document config", config.ClassicApiType{Api: "alerting-profile"}, "classic-config", "classic-config.json"},
 	}
 	for _, tt := range tests {

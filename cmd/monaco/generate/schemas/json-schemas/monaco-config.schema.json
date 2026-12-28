@@ -160,6 +160,7 @@
                               "dashboard",
                               "notebook",
                               "launchpad",
+                              "markdown",
                               "onion-logs-dashboard",
                               "ai-agent-definition",
                               "ai-agent-resource"

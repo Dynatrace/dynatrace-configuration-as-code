@@ -130,6 +130,19 @@ func TestDownloader_Download(t *testing.T) {
 		Group:       "",
 	}
 
+	expectedMarkdownConfig := config.Config{
+		Coordinate: coordinate.Coordinate{
+			Project:  "project",
+			Type:     "document",
+			ConfigId: "81234567-1234-1234-1234-0123456789ab",
+		},
+		OriginObjectId: "81234567-1234-1234-1234-0123456789ab",
+		Type:           config.DocumentType{Kind: config.MarkdownKind, Private: true},
+		Template:       template.NewInMemoryTemplate("81234567-1234-1234-1234-0123456789ab", "# My markdown\n\nSome \"quoted\" text."),
+		Parameters: config.Parameters{
+			config.NameParameter: &value.ValueParameter{Value: "My markdown"},
+		},
+	}
 	expectedOnionLogsDashboardConfig := config.Config{
 		Coordinate: coordinate.Coordinate{
 			Project:  "project",
@@ -177,6 +190,7 @@ func TestDownloader_Download(t *testing.T) {
 				"dashboard":            {statusCode: http.StatusOK, file: "./testdata/listDashboardDocuments.json"},
 				"notebook":             {statusCode: http.StatusOK, file: "./testdata/listNotebookDocuments.json"},
 				"launchpad":            {statusCode: http.StatusOK, file: "./testdata/listLaunchpadDocuments.json"},
+				"markdown":             {statusCode: http.StatusOK, file: "./testdata/listMarkdownDocuments.json"},
 				"onion-logs-dashboard": {statusCode: http.StatusOK, file: "./testdata/listOnionLogsDashboardDocuments.json"},
 				"ai-agent-definition":  {statusCode: http.StatusOK, file: "./testdata/listAIAgentDefinitionDocuments.json"},
 				"ai-agent-resource":    {statusCode: http.StatusOK, file: "./testdata/listAIAgentResourceDocuments.json"},
@@ -187,6 +201,7 @@ func TestDownloader_Download(t *testing.T) {
 				"my-custom-id":                         {"./testdata/getNotebookWithCustomID.txt", "LGaFEwDyfzC3cW23idF7YWRXxPuNGk"},
 				"1d10690f-7e21-4757-a8bd-bf3a723efc4a": {"./testdata/getLaunchpadDocument-1.txt", "WYwl3-IPtOFH1PoqAJPJK8NCSfoAmaYvjfxD"},
 				"801b0ef7-6d87-4107-9bba-b2f75b5ec290": {"./testdata/getLaunchpadDocument-2.txt", "7JMn-qLHCElqdRsKLhKfTjCYZPd7oJaWx4tu52bd"},
+				"81234567-1234-1234-1234-0123456789ab": {"./testdata/getMarkdownDocument.txt", "MarkdownbndryFFFFFFFFFFFFFFFFFFFFFFF"},
 				"34567812-1234-1234-1234-0123456789ab": {"./testdata/getOnionLogsDashboardDocument.txt", "Onion1bndryAAAAAAAAAAAAAAAAAAAAAAAA"},
 				"45678123-1234-1234-1234-0123456789ab": {"./testdata/getAIAgentDefinitionDocument.txt", "AgentDefbndryBBBBBBBBBBBBBBBBBBBBBBB"},
 				"56781234-1234-1234-1234-0123456789ab": {"./testdata/getAIAgentResourceDocument.txt", "AgentResbndryCCCCCCCCCCCCCCCCCCCCCCC"},
@@ -199,7 +214,7 @@ func TestDownloader_Download(t *testing.T) {
 		assert.Len(t, result, 1)
 
 		// expect one dashboard, two notebooks, two launchpads and one of each remaining kind
-		require.Len(t, result["document"], 8)
+		require.Len(t, result["document"], 9)
 
 		dashboardConfig := result["document"][0]
 		assert.Empty(t, cmp.Diff(expectedDashboardConfig, dashboardConfig, templateComparer))
@@ -216,11 +231,13 @@ func TestDownloader_Download(t *testing.T) {
 		launchpad2 := result["document"][4]
 		assert.Empty(t, cmp.Diff(expectedLaunchpad2Config, launchpad2, templateComparer))
 
-		assert.Empty(t, cmp.Diff(expectedOnionLogsDashboardConfig, result["document"][5], templateComparer))
+		assert.Empty(t, cmp.Diff(expectedMarkdownConfig, result["document"][5], templateComparer))
 
-		assert.Empty(t, cmp.Diff(expectedAIAgentDefinitionConfig, result["document"][6], templateComparer))
+		assert.Empty(t, cmp.Diff(expectedOnionLogsDashboardConfig, result["document"][6], templateComparer))
 
-		assert.Empty(t, cmp.Diff(expectedAIAgentResourceConfig, result["document"][7], templateComparer))
+		assert.Empty(t, cmp.Diff(expectedAIAgentDefinitionConfig, result["document"][7], templateComparer))
+
+		assert.Empty(t, cmp.Diff(expectedAIAgentResourceConfig, result["document"][8], templateComparer))
 	})
 
 	t.Run("no error downloading documents with faulty client", func(t *testing.T) {
@@ -248,6 +265,7 @@ func TestDownloader_Download(t *testing.T) {
 				"dashboard":            {statusCode: http.StatusBadRequest, body: "{}"},
 				"notebook":             {statusCode: http.StatusOK, file: "./testdata/listNotebookDocuments.json"},
 				"launchpad":            {statusCode: http.StatusOK, file: "./testdata/listLaunchpadDocuments.json"},
+				"markdown":             {statusCode: http.StatusOK, body: emptyList},
 				"onion-logs-dashboard": {statusCode: http.StatusOK, body: emptyList},
 				"ai-agent-definition":  {statusCode: http.StatusOK, body: emptyList},
 				"ai-agent-resource":    {statusCode: http.StatusOK, body: emptyList},
