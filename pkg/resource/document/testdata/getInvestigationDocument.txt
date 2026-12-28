@@ -1,0 +1,11 @@
+--InvestigationbndryEEEEEEEEEEEEEEEEEEEE
+Content-Disposition: form-data; name="metadata"
+Content-Type: application/json
+
+{"id":"78123456-1234-1234-1234-0123456789ab","name":"My investigation","type":"investigation","isPrivate":true,"externalId":null,"description":null,"version":1,"owner":"01234567-0123-0123-0123-0123456789ab","originAppId":null,"modificationInfo":{"createdBy":"01234567-0123-0123-0123-0123456789ab","createdTime":"2025-01-14T14:52:39.780Z","lastModifiedBy":"01234567-0123-0123-0123-0123456789ab","lastModifiedTime":"2025-01-14T14:57:14.053Z"},"access":["read","write","delete"]}
+--InvestigationbndryEEEEEEEEEEEEEEEEEEEE
+Content-Disposition: form-data; name="content"; filename="My investigation"
+Content-Type: application/json
+
+{"schemaVersion":1,"items":{"78123456-aaaa-4bbb-8ccc-0123456789ab":{"id":"78123456-aaaa-4bbb-8ccc-0123456789ab","type":"document","title":"My notebook","parentId":null,"documentType":"notebook","documentId":"23456781-1234-1234-1234-0123456789ab","metadata":{"addedBy":{"userId":"01234567-0123-0123-0123-0123456789ab"},"addedAt":"2025-01-14T14:52:39.780Z","rev":0}}}}
+--InvestigationbndryEEEEEEEEEEEEEEEEEEEE--

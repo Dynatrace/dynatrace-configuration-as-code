@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "items": {
+    "0b3e6a52-7d41-4c8e-9a0f-5e2d7c1b4a60": {
+      "id": "0b3e6a52-7d41-4c8e-9a0f-5e2d7c1b4a60",
+      "type": "document",
+      "title": "My notebook",
+      "parentId": null,
+      "documentType": "notebook",
+      "documentId": "{{ .notebookId }}",
+      "metadata": {
+        "addedBy": { "userId": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f" },
+        "addedAt": "2026-01-01T00:00:00.000Z",
+        "rev": 0
+      }
+    }
+  }
+}

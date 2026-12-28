@@ -136,11 +136,12 @@ type DocumentType struct {
 type DocumentKind string
 
 const (
-	DashboardKind DocumentKind = "dashboard"
-	NotebookKind  DocumentKind = "notebook"
-	LaunchpadKind DocumentKind = "launchpad"
-	MarkdownKind  DocumentKind = "markdown"
-	PageKind      DocumentKind = "page"
+	DashboardKind     DocumentKind = "dashboard"
+	NotebookKind      DocumentKind = "notebook"
+	LaunchpadKind     DocumentKind = "launchpad"
+	MarkdownKind      DocumentKind = "markdown"
+	PageKind          DocumentKind = "page"
+	InvestigationKind DocumentKind = "investigation"
 
 	OnionLogsDashboardKind DocumentKind = "onion-logs-dashboard"
 	AIAgentDefinitionKind  DocumentKind = "ai-agent-definition"
@@ -153,6 +154,7 @@ var KnownDocumentKinds = []DocumentKind{
 	LaunchpadKind,
 	MarkdownKind,
 	PageKind,
+	InvestigationKind,
 	OnionLogsDashboardKind,
 	AIAgentDefinitionKind,
 	AIAgentResourceKind,
@@ -178,7 +180,7 @@ func (k DocumentKind) ContentFormat() (DocumentContentFormat, error) {
 	switch k {
 	case MarkdownKind, AIAgentDefinitionKind, AIAgentResourceKind:
 		return DocumentContentFormatMarkdown, nil
-	case DashboardKind, NotebookKind, LaunchpadKind, PageKind, OnionLogsDashboardKind:
+	case DashboardKind, NotebookKind, LaunchpadKind, PageKind, InvestigationKind, OnionLogsDashboardKind:
 		return DocumentContentFormatJSON, nil
 	default:
 		return "", fmt.Errorf("unknown document kind %q", k)

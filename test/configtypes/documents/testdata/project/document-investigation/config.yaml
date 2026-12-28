@@ -1,0 +1,16 @@
+configs:
+- id: my-investigation
+  config:
+    name: my-investigation
+    template: investigation.json
+    skip: false
+    parameters:
+      notebookId:
+        type: reference
+        configType: document
+        configId: cb6f0c1b-90f0-4819-b822-ae1f2b10df40
+        property: id
+  type:
+    document:
+      kind: investigation
+      private: true

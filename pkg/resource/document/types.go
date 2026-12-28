@@ -23,8 +23,9 @@ import (
 
 // Document types that the core library's documents client does not name yet. The client accepts any type string.
 const (
-	markdownDocumentType documents.DocumentType = "markdown"
-	pageDocumentType     documents.DocumentType = "page"
+	markdownDocumentType      documents.DocumentType = "markdown"
+	pageDocumentType          documents.DocumentType = "page"
+	investigationDocumentType documents.DocumentType = "investigation"
 )
 
 // supportedDocumentTypes are all document types supported by Monaco.
@@ -35,6 +36,7 @@ var supportedDocumentTypes = []documents.DocumentType{
 	documents.Launchpad,
 	markdownDocumentType,
 	pageDocumentType,
+	investigationDocumentType,
 	documents.OnionLogsDashboard,
 	documents.AIAgentDefinition,
 	documents.AIAgentResource,
@@ -47,6 +49,7 @@ var documentTypeToKind = map[string]config.DocumentKind{
 	documents.Launchpad:          config.LaunchpadKind,
 	markdownDocumentType:         config.MarkdownKind,
 	pageDocumentType:             config.PageKind,
+	investigationDocumentType:    config.InvestigationKind,
 	documents.OnionLogsDashboard: config.OnionLogsDashboardKind,
 	documents.AIAgentDefinition:  config.AIAgentDefinitionKind,
 	documents.AIAgentResource:    config.AIAgentResourceKind,
@@ -59,6 +62,7 @@ var documentKindToType = map[config.DocumentKind]documents.DocumentType{
 	config.LaunchpadKind:          documents.Launchpad,
 	config.MarkdownKind:           markdownDocumentType,
 	config.PageKind:               pageDocumentType,
+	config.InvestigationKind:      investigationDocumentType,
 	config.OnionLogsDashboardKind: documents.OnionLogsDashboard,
 	config.AIAgentDefinitionKind:  documents.AIAgentDefinition,
 	config.AIAgentResourceKind:    documents.AIAgentResource,

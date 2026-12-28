@@ -162,6 +162,7 @@
                               "launchpad",
                               "markdown",
                               "page",
+                              "investigation",
                               "onion-logs-dashboard",
                               "ai-agent-definition",
                               "ai-agent-resource"
