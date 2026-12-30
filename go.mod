@@ -1,10 +1,10 @@
 module github.com/dynatrace/dynatrace-configuration-as-code/v2
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/anknown/ahocorasick v0.0.0-20190904063843-d75dbd5169c0
-	github.com/dynatrace/dynatrace-configuration-as-code-core v0.9.1-0.20261216135819-f027c74919e1
+	github.com/dynatrace/dynatrace-configuration-as-code-core v0.9.1-0.20261230165233-ece9e6b6f786
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
 	github.com/lmittmann/tint v1.2.1
@@ -24,7 +24,7 @@ require (
 require (
 	github.com/anknown/darts v0.0.0-20151216065714-83ff685239e6 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 )
