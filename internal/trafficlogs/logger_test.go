@@ -77,6 +77,21 @@ func TestMaskedKeysFromEnvOrDefault(t *testing.T) {
 		assert.Equal(t, []string{"searchKey1", "searchKey2", "searchKey3"}, maskedKeysFromEnvOrDefault())
 	})
 
+	t.Run("spaces around keys are trimmed", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, " searchKey1, searchKey2 ,\tsearchKey3\t")
+		assert.Equal(t, []string{"searchKey1", "searchKey2", "searchKey3"}, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("keys of only spaces are dropped", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, "searchKey1, ,  ")
+		assert.Equal(t, []string{"searchKey1"}, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("no keys if only spaces", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, " ")
+		assert.Empty(t, maskedKeysFromEnvOrDefault())
+	})
+
 	t.Run("no keys if empty", func(t *testing.T) {
 		t.Setenv(envMonacoSupportArchiveMaskKeys, "")
 		assert.Empty(t, maskedKeysFromEnvOrDefault())

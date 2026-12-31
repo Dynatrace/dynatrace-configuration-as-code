@@ -39,14 +39,21 @@ import (
 
 const envMonacoSupportArchiveMaskKeys = "MONACO_SUPPORT_ARCHIVE_MASKED_KEYS"
 
-// maskedKeysFromEnvOrDefault returns the comma-separated keys in EnvMonacoSupportArchiveMaskKeys, or the default keys
-// to mask if it is not set. Setting it to an empty value turns masking off.
+// maskedKeysFromEnvOrDefault returns the comma-separated keys in envMonacoSupportArchiveMaskKeys, or the default keys
+// to mask if it is not set. Spaces around keys are trimmed, as a key such as " token" would never match. Setting it to
+// an empty value turns masking off.
 func maskedKeysFromEnvOrDefault() []string {
 	k, found := os.LookupEnv(envMonacoSupportArchiveMaskKeys)
 	if !found {
 		return secret.DefaultKeysToMask
 	}
-	return strings.FieldsFunc(k, func(c rune) bool { return c == ',' })
+	keys := make([]string, 0)
+	for key := range strings.SplitSeq(k, ",") {
+		if key = strings.TrimSpace(key); key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 const TrafficLogFilePrefixFormat = log.LogFileTimestampPrefixFormat
