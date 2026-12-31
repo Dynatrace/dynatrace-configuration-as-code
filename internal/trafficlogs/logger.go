@@ -26,15 +26,28 @@ import (
 	"net/http/httputil"
 	"os"
 	"path"
+	"strings"
 	"sync"
 
 	"github.com/spf13/afero"
 
 	lib "github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/api/secret"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/log"
-	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/secret"
 	"github.com/dynatrace/dynatrace-configuration-as-code/v2/internal/timeutils"
 )
+
+const envMonacoSupportArchiveMaskKeys = "MONACO_SUPPORT_ARCHIVE_MASKED_KEYS"
+
+// maskedKeysFromEnvOrDefault returns the comma-separated keys in EnvMonacoSupportArchiveMaskKeys, or the default keys
+// to mask if it is not set. Setting it to an empty value turns masking off.
+func maskedKeysFromEnvOrDefault() []string {
+	k, found := os.LookupEnv(envMonacoSupportArchiveMaskKeys)
+	if !found {
+		return secret.DefaultKeysToMask
+	}
+	return strings.FieldsFunc(k, func(c rune) bool { return c == ',' })
+}
 
 const TrafficLogFilePrefixFormat = log.LogFileTimestampPrefixFormat
 
@@ -150,7 +163,7 @@ func (l *trafficLogger) logRequest(id string, request *http.Request, body io.Rea
 		if err != nil {
 			return err
 		}
-		maskedData := secret.Mask(data)
+		maskedData := secret.Mask(data, maskedKeysFromEnvOrDefault())
 		if _, err = io.Copy(l.reqBufWriter, bytes.NewReader(maskedData)); err != nil {
 			return err
 		}
@@ -193,7 +206,7 @@ func (l *trafficLogger) logResponse(id string, response *http.Response, body io.
 		if err != nil {
 			return err
 		}
-		maskedData := secret.Mask(data)
+		maskedData := secret.Mask(data, maskedKeysFromEnvOrDefault())
 		if _, err = io.Copy(l.respBufWriter, bytes.NewReader(maskedData)); err != nil {
 			return err
 		}
