@@ -20,13 +20,16 @@ package trafficlogs
 
 import (
 	"bytes"
-	lib "github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
-	"github.com/spf13/afero"
-	"github.com/stretchr/testify/assert"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/assert"
+
+	lib "github.com/dynatrace/dynatrace-configuration-as-code-core/api/rest"
+	"github.com/dynatrace/dynatrace-configuration-as-code-core/api/secret"
 )
 
 func TestFileBasedLogger_Log(t *testing.T) {
@@ -64,10 +67,33 @@ func fileExists(fs afero.Fs, path string) bool {
 	return exists
 }
 
-func fileClosed(file afero.File) bool {
-	err := file.Close()
-	if err != nil {
-		return false
-	}
-	return true
+func TestMaskedKeysFromEnvOrDefault(t *testing.T) {
+	t.Run("defaults if not set", func(t *testing.T) {
+		assert.Equal(t, secret.DefaultKeysToMask, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("keys from env", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, "searchKey1,searchKey2,,searchKey3")
+		assert.Equal(t, []string{"searchKey1", "searchKey2", "searchKey3"}, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("spaces around keys are trimmed", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, " searchKey1, searchKey2 ,\tsearchKey3\t")
+		assert.Equal(t, []string{"searchKey1", "searchKey2", "searchKey3"}, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("keys of only spaces are dropped", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, "searchKey1, ,  ")
+		assert.Equal(t, []string{"searchKey1"}, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("no keys if only spaces", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, " ")
+		assert.Empty(t, maskedKeysFromEnvOrDefault())
+	})
+
+	t.Run("no keys if empty", func(t *testing.T) {
+		t.Setenv(envMonacoSupportArchiveMaskKeys, "")
+		assert.Empty(t, maskedKeysFromEnvOrDefault())
+	})
 }
